@@ -199,7 +199,7 @@ export function MoveDateDrawer({
             <Button
               onClick={handleContinue}
               disabled={!selectedDate || !!dateError}
-              className="w-full bg-primary text-primary-foreground hover:bg-primary/90"
+              className="w-full"
             >
               Continue
             </Button>
@@ -207,7 +207,7 @@ export function MoveDateDrawer({
             <div className="w-full space-y-2">
               <Button
                 onClick={() => handleFrequencyDecision(true)}
-                className="w-full bg-primary text-primary-foreground hover:bg-primary/90"
+                className="w-full"
               >
                 Yes, update to {proposedFrequency} weeks
               </Button>
@@ -220,7 +220,7 @@ export function MoveDateDrawer({
               </Button>
             </div>
           ) : (
-            <Button onClick={handleConfirm} className="w-full bg-primary text-primary-foreground hover:bg-primary/90">
+            <Button onClick={handleConfirm} className="w-full">
               Confirm
             </Button>
           )}

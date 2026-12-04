@@ -109,7 +109,6 @@ export function SignupDrawer({ open, onOpenChange }: Props) {
     <Button
       onClick={submit}
       disabled={!valid || submitting}
-      className="bg-primary text-primary-foreground hover:bg-primary/90"
     >
       {submitting ? "Sending..." : "Get my code"}
       <ArrowRight className="w-4 h-4" />
@@ -156,7 +155,7 @@ export function SignupDrawer({ open, onOpenChange }: Props) {
   );
 
   const doneBtn = (
-    <Button onClick={() => handleClose(false)} className="bg-primary text-primary-foreground hover:bg-primary/90">
+    <Button onClick={() => handleClose(false)}>
       Done
     </Button>
   );

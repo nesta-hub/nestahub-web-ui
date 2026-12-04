@@ -67,7 +67,7 @@ export function SkipCycleDrawer({
           <Button
             onClick={() => { onConfirm(); onOpenChange(false); }}
             disabled={lastSkipped}
-            className="w-full bg-primary text-primary-foreground hover:bg-primary/90"
+            className="w-full"
           >
             {lastSkipped ? "Cannot skip again" : "Confirm Skip"}
           </Button>
