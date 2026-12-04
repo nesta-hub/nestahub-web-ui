@@ -33,7 +33,7 @@ export function HomeClosingCTA() {
             </p>
 
             <div className="mt-7 flex flex-col sm:flex-row gap-3 md:justify-end">
-              <Button asChild size="lg" className="bg-primary text-primary-foreground hover:bg-primary/90">
+              <Button asChild size="lg">
                 <Link to="/catalogue">
                   <ShoppingBag className="w-4 h-4" />
                   Shop

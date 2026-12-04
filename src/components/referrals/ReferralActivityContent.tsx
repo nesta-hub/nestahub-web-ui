@@ -225,7 +225,7 @@ export function ReferralActivityContent({
               <Button
                 size="sm"
                 onClick={() => setGiftOpen(true)}
-                className="shrink-0 bg-primary text-primary-foreground hover:bg-primary/90"
+                className="shrink-0"
               >
                 <Gift className="w-4 h-4" />
                 Redeem a gift
@@ -438,7 +438,6 @@ export function ReferralActivityContent({
                 <Button
                   onClick={doConvert}
                   disabled={!canConvert || convertMutation.isPending}
-                  className="bg-primary text-primary-foreground hover:bg-primary/90"
                 >
                   {convertMutation.isPending ? "Converting..." : `Convert ${numericAmount > 0 ? formatPrice(numericAmount) : ""}`}
                 </Button>
@@ -484,7 +483,6 @@ export function ReferralActivityContent({
                   <Button
                     onClick={() => selectedReward && requestGift(selectedReward)}
                     disabled={!selectedReward || giftMutation.isPending}
-                    className="bg-primary text-primary-foreground hover:bg-primary/90"
                   >
                     {giftMutation.isPending ? "Submitting..." : "Request gift"}
                   </Button>
@@ -508,7 +506,7 @@ export function ReferralActivityContent({
                   </div>
                 </div>
                 <DrawerFooter>
-                  <Button onClick={closeGift} className="bg-primary text-primary-foreground hover:bg-primary/90">
+                  <Button onClick={closeGift}>
                     Done
                   </Button>
                 </DrawerFooter>

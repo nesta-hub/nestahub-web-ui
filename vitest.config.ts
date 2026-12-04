@@ -9,6 +9,8 @@ export default defineConfig({
     globals: true,
     setupFiles: ["./src/test/setup.ts"],
     include: ["src/**/*.{test,spec}.{ts,tsx}"],
+    // The token and contrast tests read the real CSS variables from index.css.
+    css: { include: [/index\.css/] },
   },
   resolve: {
     alias: { "@": path.resolve(__dirname, "./src") },

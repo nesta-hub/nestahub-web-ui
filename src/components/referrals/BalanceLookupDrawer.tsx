@@ -65,7 +65,6 @@ export function BalanceLookupDrawer({ open, onOpenChange }: Props) {
     <Button
       onClick={submit}
       disabled={!code.trim() || validating}
-      className="bg-primary text-primary-foreground hover:bg-primary/90"
     >
       {validating ? "Checking..." : "Track activities"}
       <ArrowRight className="w-4 h-4" />

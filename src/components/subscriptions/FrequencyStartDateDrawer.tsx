@@ -101,7 +101,7 @@ export function FrequencyStartDateDrawer({
           <Button
             onClick={handleConfirm}
             disabled={!selectedDate}
-            className="w-full bg-primary text-primary-foreground hover:bg-primary/90"
+            className="w-full"
           >
             Confirm
           </Button>

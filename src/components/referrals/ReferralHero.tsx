@@ -37,7 +37,7 @@ export function ReferralHero({ onJoin, onCheckBalance }: Props) {
           </p>
 
           <div className="mt-8 flex flex-col sm:flex-row gap-3">
-            <Button size="lg" onClick={onJoin} className="bg-primary text-primary-foreground hover:bg-primary/90">
+            <Button size="lg" onClick={onJoin}>
               <Gift className="w-4 h-4" />
               Start Sharing
             </Button>

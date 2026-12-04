@@ -29,7 +29,7 @@ export function HomeHero() {
             <Button
               asChild
               size="lg"
-              className="px-10 py-6 text-base bg-primary text-primary-foreground hover:bg-primary/90"
+              className="px-10 py-6 text-base"
             >
               <Link to="/catalogue">Shop Now</Link>
             </Button>

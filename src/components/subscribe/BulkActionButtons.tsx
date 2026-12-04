@@ -19,9 +19,7 @@ export function BulkActionButtons({
       <div className="grid grid-cols-2 gap-3">
         <Button
           variant={allOneTime ? "default" : "outline"}
-          className={`h-auto py-3 flex flex-col items-center gap-1 ${
-            allOneTime ? "bg-primary text-primary-foreground" : ""
-          }`}
+          className="h-auto py-3 flex flex-col items-center gap-1"
           onClick={onSetAllOneTime}
         >
           <span className="font-medium">One-time</span>
@@ -29,9 +27,7 @@ export function BulkActionButtons({
         </Button>
         <Button
           variant={allAutoRenew ? "default" : "outline"}
-          className={`h-auto py-3 flex flex-col items-center gap-1 ${
-            allAutoRenew ? "bg-primary text-primary-foreground" : ""
-          }`}
+          className="h-auto py-3 flex flex-col items-center gap-1"
           onClick={onSetAllAutoRenew}
         >
           <span className="font-medium">Auto-Renew</span>

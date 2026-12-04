@@ -52,7 +52,7 @@ export function PillarShop() {
             We hand-pick premium brands and keep our margins fair, so you get quality essentials without the expensive
             markup.
           </p>
-          <Button asChild size="lg" className="mt-7 bg-primary text-primary-foreground hover:bg-primary/90">
+          <Button asChild size="lg" className="mt-7">
             <Link to="/catalogue">
               Shop the catalogue
               <ArrowRight className="w-4 h-4" />

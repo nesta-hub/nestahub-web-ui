@@ -31,7 +31,7 @@ export function PillarSubscribe() {
             Put diapers, wipes and bath time on auto-renew. We send a friendly reminder before each order, so you're
             always in control.
           </p>
-          <Button asChild size="lg" className="mt-7 bg-primary text-primary-foreground hover:bg-primary/90">
+          <Button asChild size="lg" className="mt-7">
             <Link to="/subscribe">
               Set up a subscription
               <ArrowRight className="w-4 h-4" />

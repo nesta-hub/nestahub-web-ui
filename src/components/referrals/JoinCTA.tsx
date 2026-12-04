@@ -41,7 +41,7 @@ export function JoinCTA({ onJoin, onCheckBalance }: Props) {
           </p>
 
           <div className="mt-7 flex flex-col sm:flex-row gap-3 md:justify-end">
-            <Button size="lg" onClick={onJoin} className="bg-primary text-primary-foreground hover:bg-primary/90">
+            <Button size="lg" onClick={onJoin}>
               <Gift className="w-4 h-4" />
               Start Sharing
             </Button>
