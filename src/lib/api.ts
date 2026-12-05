@@ -419,7 +419,8 @@ export const api = {
     search?: string;
     page?: number;
     limit?: number;
-    sortBy?: 'name' | 'price' | 'createdAt' | 'brand';
+    /** With none, a category, group or subcategory list comes back most bought first. */
+    sortBy?: 'name' | 'price' | 'createdAt' | 'brand' | 'popularity';
     sortOrder?: 'asc' | 'desc';
   }): Promise<ProductsListResponse> {
     const query = new URLSearchParams();
