@@ -348,13 +348,55 @@ export class DeliveryQuoteStaleError extends Error {
   }
 }
 
-/** Throws the right error for a failed order request: a stale quote is its own kind of error. */
+/** Why a cart line can't be ordered. The api decides this in one place (cart-availability.ts). */
+export type CartLineStatus = 'available' | 'product_inactive' | 'variant_inactive' | 'variant_deleted';
+
+/** One line of the Checkout check, in the order the cart sent it. Prices are kobo; null when the variant is gone. */
+export interface CartCheckLine {
+  variantId: string;
+  status: CartLineStatus;
+  productName: string | null;
+  brand: string | null;
+  variantLabel: string | null;
+  /** The product has more than one variant, so the notice names the variant too. */
+  hasMultipleVariants: boolean;
+  price: number | null;
+  subscriptionPrice: number | null;
+}
+
+export interface UnavailableOrderItem {
+  variantId: string;
+  productName: string | null;
+  brand: string | null;
+  variantLabel: string | null;
+  hasMultipleVariants: boolean;
+  reason: Exclude<CartLineStatus, 'available'>;
+}
+
+/** The server refused an order because some of its items are currently unavailable. It names each one. */
+export class OrderItemsUnavailableError extends Error {
+  constructor(
+    message: string,
+    readonly items: UnavailableOrderItem[],
+  ) {
+    super(message);
+    this.name = 'OrderItemsUnavailableError';
+  }
+}
+
+/** Throws the right error for a failed order request: a stale quote and unavailable items are their own kinds of error. */
 async function throwOrderError(response: Response, fallback: string): Promise<never> {
   const err = await response.json().catch(() => ({}));
   if (response.status === 409 && err?.code === 'DELIVERY_QUOTE_STALE') {
     throw new DeliveryQuoteStaleError(
       err.message || 'Your delivery price has changed. Please choose again.',
       err.options ?? null,
+    );
+  }
+  if (response.status === 409 && err?.code === 'ORDER_ITEMS_UNAVAILABLE') {
+    throw new OrderItemsUnavailableError(
+      err.message || 'Some items are currently unavailable.',
+      Array.isArray(err.items) ? err.items : [],
     );
   }
   throw new Error(err.message || fallback);
@@ -621,6 +663,24 @@ export const api = {
       const err = await response.json().catch(() => ({}));
       throw new Error(err.message || 'Failed to cancel order');
     }
+    return response.json();
+  },
+
+  /**
+   * The Checkout check: is each cart line still available, and at what price. Public, so it sends no token.
+   * Throws on any network error, abort or non-200 answer; the caller carries on without it.
+   */
+  async checkCart(
+    items: Array<{ variantId: string; isAutoRenew?: boolean }>,
+    signal?: AbortSignal,
+  ): Promise<{ lines: CartCheckLine[] }> {
+    const response = await fetch(`${API_BASE_URL}/orders/cart-check`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ items: items.map((i) => ({ variantId: i.variantId, isAutoRenew: i.isAutoRenew ?? false })) }),
+      signal,
+    });
+    if (!response.ok) throw new Error(`Cart check failed (${response.status})`);
     return response.json();
   },
 

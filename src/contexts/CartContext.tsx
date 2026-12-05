@@ -49,6 +49,19 @@ interface CartContextType {
   setSubscriptionStartDate: (date: Date) => void;
   setItemAutoRenew: (variantId: string, isAutoRenew: boolean, frequencyWeeks?: number) => void;
   setAllItemsAutoRenew: (isAutoRenew: boolean, frequencyWeeks?: number) => void;
+  /** Removes several lines at once (the unavailable ones). */
+  removeItems: (variantIds: string[]) => void;
+  /** Stores today's prices from the Checkout check on the lines it names. */
+  applyCurrentPrices: (prices: Record<string, { unitPrice: number; subscriptionPrice?: number }>) => void;
+  /**
+   * What the last Checkout check found, kept in memory only (never saved), so the lines stay marked while the
+   * shopper is on the cart (1.5). Unavailable lines are left out of totalAmount while they are marked.
+   */
+  unavailableIds: ReadonlySet<string>;
+  /** Unit prices, as charged, before and after the check, for lines whose price changed (1.9). */
+  priceChanges: Readonly<Record<string, { was: number; now: number }>>;
+  markCheck: (marks: { unavailableIds: string[]; priceChanges: Record<string, { was: number; now: number }> }) => void;
+  clearMarks: () => void;
 }
 
 const CartContext = createContext<CartContextType | undefined>(undefined);
@@ -86,6 +99,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
     loadFromLocalStorage<CartItem[]>(CART_STORAGE_KEY, [])
   );
   const [isCartOpen, setIsCartOpen] = useState(false);
+  const [unavailableIds, setUnavailableIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [priceChanges, setPriceChanges] = useState<Readonly<Record<string, { was: number; now: number }>>>({});
   const [subscriptionStartDate, setSubscriptionStartDateState] = useState<Date>(() => {
     const savedDate = loadFromLocalStorage<string | null>(SUBSCRIPTION_DATE_STORAGE_KEY, null);
     return savedDate ? new Date(savedDate) : addDays(new Date(), 1);
@@ -110,13 +125,14 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   const totalAmount = useMemo(() => {
     return items.reduce((sum, item) => {
+      if (unavailableIds.has(item.variantId)) return sum;
       // Use subscription price if item is subscribed and has custom subscription price
       const itemPrice = item.isAutoRenew && item.subscriptionPrice
         ? item.subscriptionPrice
         : item.unitPrice;
       return sum + itemPrice * item.quantity;
     }, 0);
-  }, [items]);
+  }, [items, unavailableIds]);
 
   const addToCart = useCallback((item: Omit<CartItem, 'quantity'>, quantity: number) => {
     setItems(prev => {
@@ -164,16 +180,61 @@ export function CartProvider({ children }: { children: ReactNode }) {
     );
   }, []);
 
+  /** Forgets what the last check said about these lines. */
+  const unmark = useCallback((variantIds: string[]) => {
+    setUnavailableIds(prev => {
+      if (!variantIds.some(id => prev.has(id))) return prev;
+      const next = new Set(prev);
+      variantIds.forEach(id => next.delete(id));
+      return next;
+    });
+    setPriceChanges(prev => {
+      if (!variantIds.some(id => id in prev)) return prev;
+      const next = { ...prev };
+      variantIds.forEach(id => delete next[id]);
+      return next;
+    });
+  }, []);
+
   const removeFromCart = useCallback((variantId: string) => {
     setItems(prev =>
       prev.filter(item => getItemKey(item.variantId) !== getItemKey(variantId))
     );
+    unmark([variantId]);
+  }, [unmark]);
+
+  const removeItems = useCallback((variantIds: string[]) => {
+    const keys = new Set(variantIds.map(getItemKey));
+    setItems(prev => prev.filter(item => !keys.has(getItemKey(item.variantId))));
+    unmark(variantIds);
+  }, [unmark]);
+
+  const applyCurrentPrices = useCallback((prices: Record<string, { unitPrice: number; subscriptionPrice?: number }>) => {
+    setItems(prev =>
+      prev.map(item => {
+        const current = prices[item.variantId];
+        if (!current) return item;
+        if (item.unitPrice === current.unitPrice && item.subscriptionPrice === current.subscriptionPrice) return item;
+        return { ...item, unitPrice: current.unitPrice, subscriptionPrice: current.subscriptionPrice };
+      })
+    );
+  }, []);
+
+  const markCheck = useCallback((marks: { unavailableIds: string[]; priceChanges: Record<string, { was: number; now: number }> }) => {
+    setUnavailableIds(new Set(marks.unavailableIds));
+    setPriceChanges(marks.priceChanges);
+  }, []);
+
+  const clearMarks = useCallback(() => {
+    setUnavailableIds(new Set());
+    setPriceChanges({});
   }, []);
 
   const clearCart = useCallback(() => {
     setItems([]);
     localStorage.removeItem(CART_STORAGE_KEY);
-  }, []);
+    clearMarks();
+  }, [clearMarks]);
 
   const setSubscriptionStartDate = useCallback((date: Date) => {
     setSubscriptionStartDateState(date);
@@ -226,7 +287,13 @@ export function CartProvider({ children }: { children: ReactNode }) {
     setSubscriptionStartDate,
     setItemAutoRenew,
     setAllItemsAutoRenew,
-  }), [items, itemCount, totalAmount, isCartOpen, subscriptionStartDate, openCart, closeCart, addToCart, updateQuantity, removeFromCart, clearCart, setSubscriptionStartDate, setItemAutoRenew, setAllItemsAutoRenew]);
+    removeItems,
+    applyCurrentPrices,
+    unavailableIds,
+    priceChanges,
+    markCheck,
+    clearMarks,
+  }), [items, itemCount, totalAmount, isCartOpen, subscriptionStartDate, openCart, closeCart, addToCart, updateQuantity, removeFromCart, clearCart, setSubscriptionStartDate, setItemAutoRenew, setAllItemsAutoRenew, removeItems, applyCurrentPrices, unavailableIds, priceChanges, markCheck, clearMarks]);
 
   return (
     <CartContext.Provider value={value}>

@@ -1,17 +1,19 @@
-import { useNavigate } from "react-router-dom";
 import { Drawer, DrawerContent } from "@/components/ui/drawer";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useCart } from "@/contexts/CartContext";
 import { CartItemRow } from "./CartItemRow";
+import { DrawerStillUnavailable, InlineUnavailableNotice } from "./UnavailableNotice";
 import { formatPrice } from "@/lib/api";
 import { futurePayments } from "@/lib/futurePayments";
-import { ShoppingBag, RefreshCw } from "lucide-react";
+import { useCheckoutGate } from "@/hooks/useCheckoutGate";
+import { ShoppingBag, Loader2 } from "lucide-react";
 import { metaPixel } from "@/lib/metaPixel";
 
 export function CartDrawer() {
-  const navigate = useNavigate();
   const { items, itemCount, totalAmount, isCartOpen, closeCart } = useCart();
+  // The drawer never looked for an unfinished order; with the check it still goes straight on to /checkout (1.7).
+  const gate = useCheckoutGate({ pendingMatch: false, onLeave: closeCart });
 
   const handleProceed = () => {
     metaPixel.initiateCheckout({
@@ -19,8 +21,7 @@ export function CartDrawer() {
       value: totalAmount / 100,
       currency: 'NGN',
     });
-    closeCart();
-    navigate("/checkout");
+    gate.start();
   };
 
   // Build upcoming renewals grouped by frequency
@@ -28,7 +29,7 @@ export function CartDrawer() {
 
   return (
     <Drawer open={isCartOpen} onOpenChange={(open) => !open && closeCart()}>
-      <DrawerContent className="h-[75vh] overflow-hidden">
+      <DrawerContent className="h-[85vh] overflow-hidden">
         <div className="flex flex-col h-full">
           {/* Header */}
           <div className="px-6 pt-2 pb-4 flex-shrink-0">
@@ -53,39 +54,64 @@ export function CartDrawer() {
                 </ScrollArea>
               </div>
 
-              {/* Footer */}
+              {/* Footer: the unavailable-items notice takes its place rather than opening a second sheet */}
               <div className="px-6 py-4 border-t border-border flex-shrink-0">
-                <div className="flex items-center justify-between mb-3">
-                  <span className="text-muted-foreground">{sortedRenewals.length > 0 ? 'Total Today' : 'Total'}</span>
-                  <span className="text-xl font-bold text-foreground">
-                    {formatPrice(totalAmount)}
-                  </span>
-                </div>
-
-                {/* Upcoming renewals */}
-                {sortedRenewals.length > 0 && (
-                  <div className="bg-primary/5 rounded-lg p-3 mb-4">
-                    <div className="mb-2">
-                      <span className="text-xs font-medium text-foreground">Future payments</span>
+                {gate.phase === 'notice' ? (
+                  <InlineUnavailableNotice
+                    unavailable={gate.notice.unavailable}
+                    all={gate.notice.all}
+                    priceChanges={gate.notice.priceChanges}
+                    onRemove={gate.removeAndContinue}
+                    onDismiss={gate.dismiss}
+                  />
+                ) : (
+                  <>
+                    <div className="flex items-center justify-between mb-3">
+                      <span className="text-muted-foreground">{sortedRenewals.length > 0 ? 'Total Today' : 'Total'}</span>
+                      <span className="text-xl font-bold text-foreground">
+                        {formatPrice(totalAmount)}
+                      </span>
                     </div>
-                    <div className="space-y-1">
-                      {sortedRenewals.map(({ key, label, amount }) => (
-                        <div key={key} className="flex items-center justify-between text-xs">
-                          <span className="text-muted-foreground">{label}</span>
-                          <span className="font-medium text-foreground">{formatPrice(amount)}</span>
+
+                    {gate.phase === 'dismissed' && gate.markedCount > 0 && (
+                      <DrawerStillUnavailable count={gate.markedCount} />
+                    )}
+
+                    {/* Upcoming renewals */}
+                    {sortedRenewals.length > 0 && (
+                      <div className="bg-primary/5 rounded-lg p-3 mb-4">
+                        <div className="mb-2">
+                          <span className="text-xs font-medium text-foreground">Future payments</span>
                         </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
+                        <div className="space-y-1">
+                          {sortedRenewals.map(({ key, label, amount }) => (
+                            <div key={key} className="flex items-center justify-between text-xs">
+                              <span className="text-muted-foreground">{label}</span>
+                              <span className="font-medium text-foreground">{formatPrice(amount)}</span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
 
-                <Button
-                  variant="shop"
-                  className="w-full h-12 rounded-xl text-base"
-                  onClick={handleProceed}
-                >
-                  Checkout
-                </Button>
+                    <Button
+                      variant="shop"
+                      className="w-full h-12 rounded-xl text-base"
+                      onClick={handleProceed}
+                      disabled={gate.checking}
+                      aria-busy={gate.checking}
+                    >
+                      {gate.checking ? (
+                        <>
+                          <Loader2 className="w-4 h-4 mr-2 animate-spin" aria-hidden="true" />
+                          Checking…
+                        </>
+                      ) : (
+                        'Checkout'
+                      )}
+                    </Button>
+                  </>
+                )}
               </div>
             </>
           ) : (
