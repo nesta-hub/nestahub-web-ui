@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Package, RefreshCw, Loader2 } from "lucide-react";
 import { Layout } from "@/components/layout";
 import { Button } from "@/components/ui/button";
@@ -23,7 +23,17 @@ import {
   type PaymentOption,
 } from "@/components/checkout";
 import { SignInForm } from "@/components/auth/SignInForm";
-import { api, formatPrice, getOrderStatus, DeliveryQuoteStaleError } from "@/lib/api";
+import { api, formatPrice, getOrderStatus, DeliveryQuoteStaleError, OrderItemsUnavailableError } from "@/lib/api";
+import { noticeLinesFromRefusal, type NoticeLine } from "@/lib/cartCheck";
+import type { CheckoutCarry } from "@/hooks/useCheckoutGate";
+import {
+  CheckoutPriceNotice,
+  CheckoutUnavailableNote,
+  LineThumb,
+  RemovedNote,
+  UnavailableNotice,
+} from "@/components/cart/UnavailableNotice";
+import { cn } from "@/lib/utils";
 import { useDeliveryOptions } from "@/hooks/useDeliveryOptions";
 import { describeOrderDelivery } from "@/lib/delivery-choice";
 import { metaPixel } from "@/lib/metaPixel";
@@ -45,8 +55,9 @@ type DeliveryMethod = 'pickup' | 'address';
 
 const Checkout = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams] = useSearchParams();
-  const { items, totalAmount, clearCart } = useCart();
+  const { items, totalAmount, clearCart, removeItems, markCheck } = useCart();
   // The new Subscribe experience: when on, subscription lines say how often they renew in the new way.
   const subscribeOn = useSubscribeEnabled();
   const isMobile = useIsMobile();
@@ -104,6 +115,17 @@ const Checkout = () => {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [paidWithGiftCard, setPaidWithGiftCard] = useState(false);
   const contactRef = useRef<HTMLDivElement>(null);
+
+  // NH-17: what the cart's Checkout check found (removed lines, changed prices), and an order the api refused
+  // because lines became unavailable since (1.11). The form state above is kept throughout.
+  const carried = (location.state ?? null) as CheckoutCarry | null;
+  const [showPrices, setShowPrices] = useState(() => (carried?.priceChanges?.length ?? 0) > 0);
+  const [refused, setRefused] = useState<NoticeLine[]>([]);
+  const [refusalPhase, setRefusalPhase] = useState<'none' | 'open' | 'dismissed'>('none');
+  const [removedHere, setRemovedHere] = useState<number | null>(null);
+  const [leavingToCart, setLeavingToCart] = useState(false);
+  /** Proceed to Payment: focus returns to it when the notice closes (WCAG 2.4.3). */
+  const proceedRef = useRef<HTMLButtonElement>(null);
 
   const source = searchParams.get('source');
   const orderType: 'shop' | 'bundle' | 'custom_gift' =
@@ -186,8 +208,73 @@ const Checkout = () => {
     setAddressLng(null);
   };
 
+  const refusedLines = refused.filter((l) => items.some((i) => i.variantId === l.variantId));
+  const allRefused = items.length > 0 && items.every((i) => refusedLines.some((l) => l.variantId === i.variantId));
+  const refusalShown = refusalPhase !== 'none' && refusedLines.length > 0;
+
+  /** The api refused the order because some lines are unavailable (1.11): mark them and open the notice. */
+  const handleUnavailable = (err: unknown): boolean => {
+    if (!(err instanceof OrderItemsUnavailableError)) return false;
+    const lines = noticeLinesFromRefusal(items, err.items);
+    if (lines.length === 0) return false;
+    setRefused(lines);
+    markCheck({ unavailableIds: lines.map((l) => l.variantId), priceChanges: {} });
+    setRemovedHere(null);
+    setRefusalPhase('open');
+    return true;
+  };
+
+  /** After "Not now", the button reopens the notice instead of sending the order again. */
+  const reopenRefusal = (): boolean => {
+    if (refusalPhase !== 'dismissed' || refusedLines.length === 0) return false;
+    setRefusalPhase('open');
+    return true;
+  };
+
+  /** "Remove and continue" keeps the shopper here with the form as it was; it does not place the order. */
+  const removeRefused = () => {
+    const ids = refusedLines.map((l) => l.variantId);
+    if (allRefused) {
+      // Go to the empty cart before the empty-cart redirect can send the shopper to /catalogue.
+      setLeavingToCart(true);
+      navigate('/cart');
+      removeItems(ids);
+      return;
+    }
+    removeItems(ids);
+    setRefused([]);
+    setRefusalPhase('none');
+    setRemovedHere(ids.length);
+  };
+
+  const removedCount = removedHere ?? carried?.removedCount ?? 0;
+  const checkoutBanners = (total: number) => (
+    <>
+      {removedCount > 0 && <RemovedNote count={removedCount} total={total} where={removedHere ? 'checkout' : 'cart'} />}
+      {showPrices && carried?.priceChanges && (
+        <CheckoutPriceNotice lines={carried.priceChanges} onDismiss={() => setShowPrices(false)} />
+      )}
+    </>
+  );
+  const unavailableNote =
+    refusalPhase === 'dismissed' && refusedLines.length > 0 ? (
+      <CheckoutUnavailableNote count={refusedLines.length} onReview={() => setRefusalPhase('open')} />
+    ) : null;
+  const unavailableNotice = (
+    <UnavailableNotice
+      open={refusalPhase === 'open' && refusedLines.length > 0}
+      context="checkout"
+      returnFocusRef={proceedRef}
+      unavailable={refusedLines}
+      all={allRefused}
+      onRemove={removeRefused}
+      onDismiss={() => setRefusalPhase('dismissed')}
+    />
+  );
+
   /** An order refused because the shown price or day is no longer true: show what is, and let them choose again. */
   const handleOrderError = (err: unknown) => {
+    if (handleUnavailable(err)) return;
     if (err instanceof DeliveryQuoteStaleError) {
       delivery.applyStale(err);
       setSubmitError(err.message);
@@ -198,6 +285,7 @@ const Checkout = () => {
 
   const handleProceedToPayment = async () => {
     if (!session?.access_token) return;
+    if (reopenRefusal()) return;
 
     metaPixel.customEvent('ProceedToPayment', {
       delivery_method: deliveryMethod,
@@ -451,7 +539,14 @@ const Checkout = () => {
           returnToPath="/catalogue"
           offerSubscription={orderType === 'shop'}
           enableResumeFlow
-          enableEmptyCartRedirect
+          // Every line marked unavailable leaves a zero total: that is not an empty cart.
+          enableEmptyCartRedirect={!leavingToCart && !refusalShown}
+          banners={checkoutBanners}
+          placeNote={unavailableNote}
+          onOrderError={handleUnavailable}
+          onBeforeProceed={reopenRefusal}
+          notice={unavailableNotice}
+          proceedRef={proceedRef}
         />
       </Layout>
     );
@@ -471,6 +566,7 @@ const Checkout = () => {
 
         {/* Content */}
         <div className="flex-1 px-4 py-4 space-y-6">
+          {user && checkoutBanners(grandTotal)}
           {!user ? (
             <div className="animate-fade-in">
               <SignInForm />
@@ -542,6 +638,13 @@ const Checkout = () => {
                   </div>
                 )}
               </div>
+
+              {refusalShown && (
+                <div>
+                  <h3 className="mb-3 text-base font-medium text-muted-foreground">Your items</h3>
+                  <ShopOrderSummary items={items} />
+                </div>
+              )}
             </>
           )}
         </div>
@@ -566,10 +669,12 @@ const Checkout = () => {
               </div>
             </div>
 
-            {submitError && (
+            {unavailableNote}
+            {!unavailableNote && submitError && (
               <p className="text-sm text-destructive text-center">{submitError}</p>
             )}
             <Button
+              ref={proceedRef}
               variant="shop"
               className="w-full h-12 text-base font-semibold"
               onClick={handleProceedToPayment}
@@ -580,6 +685,7 @@ const Checkout = () => {
           </div>
         )}
       </div>
+      {unavailableNotice}
     </Layout>
   );
 };
@@ -589,6 +695,7 @@ export default Checkout;
 // ─── Order summary sub-components ───────────────────────────────────────────
 
 function ShopOrderSummary({ items }: { items: CartItem[] }) {
+  const { unavailableIds } = useCart();
   const sortedRenewals = futurePayments(items);
 
   return (
@@ -600,22 +707,35 @@ function ShopOrderSummary({ items }: { items: CartItem[] }) {
               ? item.subscriptionPrice
               : item.unitPrice;
           const lineTotal = displayPrice * item.quantity;
+          // The api refused the order because of this line (NH-17, 1.11): it stays listed, marked.
+          const gone = unavailableIds.has(item.variantId);
           return (
             <div key={`${item.productId}-${item.typeId}`} className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-secondary/50 overflow-hidden shrink-0">
-                {item.image && (
-                  <img src={item.image} alt={item.productName} className="w-full h-full object-cover" />
-                )}
-              </div>
+              {gone ? (
+                <LineThumb image={item.image} alt={item.productName} faded size="sm" />
+              ) : (
+                <div className="w-10 h-10 rounded-xl bg-secondary/50 overflow-hidden shrink-0">
+                  {item.image && (
+                    <img src={item.image} alt={item.productName} className="w-full h-full object-cover" />
+                  )}
+                </div>
+              )}
               <div className="flex-1 min-w-0">
-                <p className="text-xs font-medium text-foreground truncate">{item.productName}</p>
+                <p className={cn("text-xs font-medium truncate", gone ? "text-shop-muted" : "text-foreground")}>{item.productName}</p>
                 <p className="text-[11px] text-muted-foreground">
                   {item.typeName}
                   {item.sizeName ? ` · ${item.sizeName}` : ""} · Qty {item.quantity}
                   {item.isAutoRenew && <span className="ml-1 text-primary">Subscribe</span>}
                 </p>
+                {gone && (
+                  <span className="mt-0.5 inline-flex rounded-full bg-destructive/10 px-2 py-px text-[10px] font-semibold text-red-700">
+                    Currently unavailable
+                  </span>
+                )}
               </div>
-              <p className="text-xs font-semibold text-foreground shrink-0">{formatPrice(lineTotal)}</p>
+              <p className={cn("text-xs font-semibold shrink-0", gone ? "text-shop-muted line-through" : "text-foreground")}>
+                {formatPrice(lineTotal)}
+              </p>
             </div>
           );
         })}
@@ -625,6 +745,7 @@ function ShopOrderSummary({ items }: { items: CartItem[] }) {
         <span className="text-muted-foreground">Subtotal</span>
         <span className="font-medium">
           {formatPrice(items.reduce((s, i) => {
+            if (unavailableIds.has(i.variantId)) return s;
             const p = i.isAutoRenew && i.subscriptionPrice ? i.subscriptionPrice : i.unitPrice;
             return s + p * i.quantity;
           }, 0))}

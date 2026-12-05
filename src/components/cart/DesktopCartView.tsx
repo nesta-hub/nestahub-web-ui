@@ -2,12 +2,12 @@ import { useNavigate } from "react-router-dom";
 import { ArrowLeft, ShoppingBag, RefreshCw, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useCart } from "@/contexts/CartContext";
-import { useAuth } from "@/contexts/AuthContext";
 import { CartItemRow } from "./CartItemRow";
 import { WalletBalancePill } from "@/components/wallet/WalletBalancePill";
-import { formatPrice, api } from "@/lib/api";
-import { useState } from "react";
+import { formatPrice } from "@/lib/api";
+import { useCheckoutGate } from "@/hooks/useCheckoutGate";
 import { ResumeOrderDrawer } from "./ResumeOrderDrawer";
+import { StillUnavailable, UnavailableNotice } from "./UnavailableNotice";
 
 interface DesktopCartViewProps {
   onBack: () => void;
@@ -15,16 +15,8 @@ interface DesktopCartViewProps {
 
 export function DesktopCartView({ onBack }: DesktopCartViewProps) {
   const navigate = useNavigate();
-  const { items, itemCount, totalAmount } = useCart();
-  const { user, session } = useAuth();
-  const [isChecking, setIsChecking] = useState(false);
-  const [showResumeDrawer, setShowResumeDrawer] = useState(false);
-  const [isCancelling, setIsCancelling] = useState(false);
-  const [pendingOrder, setPendingOrder] = useState<{
-    orderNumber: string;
-    totalAmount: number;
-    paymentOption: string | null;
-  } | null>(null);
+  const { items, itemCount, totalAmount, unavailableIds } = useCart();
+  const gate = useCheckoutGate({ pendingMatch: true });
 
   const renewalGroups = items
     .filter((item) => item.isAutoRenew && item.frequencyWeeks)
@@ -41,62 +33,6 @@ export function DesktopCartView({ onBack }: DesktopCartViewProps) {
   const sortedRenewals = Object.entries(renewalGroups)
     .map(([weeks, amount]) => ({ weeks: Number(weeks), amount }))
     .sort((a, b) => a.weeks - b.weeks);
-
-
-  const handleCheckout = async () => {
-    if (!user || !session) {
-      navigate("/checkout");
-      return;
-    }
-
-    setIsChecking(true);
-    try {
-      const cartItems = items.map((i) => ({
-        variantId: i.variantId,
-        quantity: i.quantity,
-        isAutoRenew: i.isAutoRenew ?? false,
-        frequencyWeeks: i.isAutoRenew ? (i.frequencyWeeks ?? null) : null,
-      }));
-      const result = await api.checkPendingMatch(cartItems, session.access_token);
-      if (result.match) {
-        setPendingOrder({
-          orderNumber: result.orderNumber,
-          totalAmount: result.totalAmount,
-          paymentOption: result.paymentOption,
-        });
-        setShowResumeDrawer(true);
-      } else {
-        navigate("/checkout");
-      }
-    } catch {
-      navigate("/checkout");
-    } finally {
-      setIsChecking(false);
-    }
-  };
-
-  const handleResume = () => {
-    setShowResumeDrawer(false);
-    const isPayOnDelivery = pendingOrder!.paymentOption === "pay-on-delivery";
-    if (isPayOnDelivery) {
-      navigate("/checkout");
-    } else {
-      navigate("/checkout", {
-        state: {
-          resumeOrderNumber: pendingOrder!.orderNumber,
-          resumeAmount: pendingOrder!.totalAmount,
-        },
-      });
-    }
-  };
-
-  const handleCancelAndNew = async () => {
-    setIsCancelling(true);
-    await api.cancelOrder(pendingOrder!.orderNumber, session!.access_token);
-    setIsCancelling(false);
-    setShowResumeDrawer(false);
-    navigate("/checkout");
-  };
 
   return (
     <div className="min-h-screen bg-[#FAF8F5]">
@@ -169,6 +105,7 @@ export function DesktopCartView({ onBack }: DesktopCartViewProps) {
                   {/* Line items */}
                   <div className="space-y-2">
                     {items.map((item) => {
+                      const gone = unavailableIds.has(item.variantId);
                       const displayPrice =
                         item.isAutoRenew && item.subscriptionPrice
                           ? item.subscriptionPrice
@@ -179,7 +116,7 @@ export function DesktopCartView({ onBack }: DesktopCartViewProps) {
                           key={`${item.productId}-${item.typeId}`}
                           className="flex justify-between text-sm"
                         >
-                          <span className="text-muted-foreground truncate flex-1 mr-4">
+                          <span className={`truncate flex-1 mr-4 ${gone ? "text-shop-muted line-through" : "text-muted-foreground"}`}>
                             {item.productName} × {item.quantity}
                             {item.isAutoRenew && (
                               <span className="ml-1 text-[10px] text-primary font-medium">
@@ -187,7 +124,7 @@ export function DesktopCartView({ onBack }: DesktopCartViewProps) {
                               </span>
                             )}
                           </span>
-                          <span className="font-medium text-foreground shrink-0">
+                          <span className={`font-medium shrink-0 ${gone ? "text-shop-muted line-through" : "text-foreground"}`}>
                             {formatPrice(lineTotal)}
                           </span>
                         </div>
@@ -214,16 +151,24 @@ export function DesktopCartView({ onBack }: DesktopCartViewProps) {
                       {formatPrice(totalAmount)}
                     </span>
                   </div>
+                  {gate.markedCount > 0 && (
+                    <p className="-mt-2 text-xs text-shop-muted">Unavailable items are not included.</p>
+                  )}
+                  {gate.phase === "dismissed" && gate.markedCount > 0 && (
+                    <StillUnavailable count={gate.markedCount} onRemove={gate.removeUnavailable} />
+                  )}
 
                   <Button
                     variant="shop"
                     className="w-full h-12 text-base font-semibold rounded-2xl"
-                    onClick={handleCheckout}
-                    disabled={isChecking}
+                    ref={gate.triggerRef}
+                    onClick={gate.start}
+                    disabled={gate.checking}
+                    aria-busy={gate.checking}
                   >
-                    {isChecking ? (
+                    {gate.checking ? (
                       <>
-                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                        <Loader2 className="w-4 h-4 mr-2 animate-spin" aria-hidden="true" />
                         Checking…
                       </>
                     ) : (
@@ -265,16 +210,26 @@ export function DesktopCartView({ onBack }: DesktopCartViewProps) {
         )}
       </div>
 
-      {pendingOrder && (
+      <UnavailableNotice
+        open={gate.phase === "notice"}
+        context="cart"
+        returnFocusRef={gate.triggerRef}
+        unavailable={gate.notice.unavailable}
+        all={gate.notice.all}
+        priceChanges={gate.notice.priceChanges}
+        onRemove={gate.removeAndContinue}
+        onDismiss={gate.dismiss}
+      />
+      {gate.resume.pendingOrder && (
         <ResumeOrderDrawer
-          open={showResumeDrawer}
-          onOpenChange={setShowResumeDrawer}
-          existingOrderNumber={pendingOrder.orderNumber}
-          existingTotalAmount={pendingOrder.totalAmount}
-          paymentOption={pendingOrder.paymentOption}
-          onResume={handleResume}
-          onCancelAndNew={handleCancelAndNew}
-          isCancelling={isCancelling}
+          open={gate.resume.open}
+          onOpenChange={gate.resume.setOpen}
+          existingOrderNumber={gate.resume.pendingOrder.orderNumber}
+          existingTotalAmount={gate.resume.pendingOrder.totalAmount}
+          paymentOption={gate.resume.pendingOrder.paymentOption}
+          onResume={gate.resume.onResume}
+          onCancelAndNew={gate.resume.onCancelAndNew}
+          isCancelling={gate.resume.isCancelling}
         />
       )}
     </div>
