@@ -1,21 +1,29 @@
+import { useRef } from "react";
 import { Drawer, DrawerContent } from "@/components/ui/drawer";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useCart } from "@/contexts/CartContext";
 import { CartItemRow } from "./CartItemRow";
-import { DrawerStillUnavailable, InlineUnavailableNotice } from "./UnavailableNotice";
+import { CHECKOUT_BLOCKED_ID, CheckoutBlockedReason, DrawerStillUnavailable, InlineUnavailableNotice } from "./UnavailableNotice";
 import { formatPrice } from "@/lib/api";
 import { futurePayments } from "@/lib/futurePayments";
 import { useCheckoutGate } from "@/hooks/useCheckoutGate";
 import { ShoppingBag, Loader2 } from "lucide-react";
 import { metaPixel } from "@/lib/metaPixel";
 
+/** How far down a swipe on the drawer must go to dismiss the all-unavailable notice. */
+const SWIPE_DISMISS_PX = 60;
+
 export function CartDrawer() {
   const { items, itemCount, totalAmount, isCartOpen, closeCart } = useCart();
   // The drawer never looked for an unfinished order; with the check it still goes straight on to /checkout (1.7).
   const gate = useCheckoutGate({ pendingMatch: false, onLeave: closeCart });
-  // With every line unavailable, Remove is the only way on: Esc, the overlay and a swipe don't close the drawer.
-  const locked = gate.phase === 'notice' && gate.notice.all;
+  // With every line unavailable, the notice's own ways out (Esc, a tap outside, a swipe down) dismiss the notice,
+  // not the cart: the drawer stays open, with Checkout disabled. A second tap outside then closes it as usual.
+  // vaul would close the drawer on any of them, so while this notice shows the drawer is not dismissible and they
+  // are caught here instead.
+  const noticeHoldsDrawer = gate.phase === 'notice' && gate.notice.all;
+  const swipeStart = useRef<number | null>(null);
 
   const handleProceed = () => {
     metaPixel.initiateCheckout({
@@ -30,8 +38,28 @@ export function CartDrawer() {
   const sortedRenewals = futurePayments(items);
 
   return (
-    <Drawer open={isCartOpen} onOpenChange={(open) => !open && !locked && closeCart()} dismissible={!locked}>
-      <DrawerContent className="h-[85vh] overflow-hidden">
+    <Drawer open={isCartOpen} onOpenChange={(open) => !open && !noticeHoldsDrawer && closeCart()} dismissible={!noticeHoldsDrawer}>
+      <DrawerContent
+        className="h-[85vh] overflow-hidden"
+        onEscapeKeyDown={(e) => {
+          if (!noticeHoldsDrawer) return;
+          e.preventDefault();
+          gate.dismiss();
+        }}
+        onPointerDownOutside={(e) => {
+          if (!noticeHoldsDrawer) return;
+          e.preventDefault();
+          gate.dismiss();
+        }}
+        onPointerDown={(e) => {
+          swipeStart.current = noticeHoldsDrawer ? e.clientY : null;
+        }}
+        onPointerUp={(e) => {
+          const start = swipeStart.current;
+          swipeStart.current = null;
+          if (noticeHoldsDrawer && start !== null && e.clientY - start > SWIPE_DISMISS_PX) gate.dismiss();
+        }}
+      >
         <div className="flex flex-col h-full">
           {/* Header */}
           <div className="px-6 pt-2 pb-4 flex-shrink-0">
@@ -76,7 +104,11 @@ export function CartDrawer() {
                     </div>
 
                     {gate.phase === 'dismissed' && gate.markedCount > 0 && (
-                      <DrawerStillUnavailable count={gate.markedCount} />
+                      <DrawerStillUnavailable
+                        count={gate.markedCount}
+                        onRemove={gate.allMarked ? gate.removeUnavailable : undefined}
+                        linkRef={gate.removeLinkRef}
+                      />
                     )}
 
                     {/* Upcoming renewals */}
@@ -101,8 +133,9 @@ export function CartDrawer() {
                       className="w-full h-12 rounded-xl text-base"
                       ref={gate.triggerRef}
                       onClick={handleProceed}
-                      disabled={gate.checking}
+                      disabled={gate.checking || gate.allMarked}
                       aria-busy={gate.checking}
+                      aria-describedby={gate.allMarked ? CHECKOUT_BLOCKED_ID : undefined}
                     >
                       {gate.checking ? (
                         <>
@@ -113,6 +146,7 @@ export function CartDrawer() {
                         'Checkout'
                       )}
                     </Button>
+                    {gate.allMarked && <CheckoutBlockedReason className="mt-2" />}
                   </>
                 )}
               </div>

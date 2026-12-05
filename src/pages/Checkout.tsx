@@ -126,6 +126,8 @@ const Checkout = () => {
   const [leavingToCart, setLeavingToCart] = useState(false);
   /** Proceed to Payment: focus returns to it when the notice closes (WCAG 2.4.3). */
   const proceedRef = useRef<HTMLButtonElement>(null);
+  /** "Review items": where focus goes when every line was refused, since Proceed to Payment is then disabled. */
+  const reviewLinkRef = useRef<HTMLButtonElement>(null);
 
   const source = searchParams.get('source');
   const orderType: 'shop' | 'bundle' | 'custom_gift' =
@@ -211,6 +213,8 @@ const Checkout = () => {
   const refusedLines = refused.filter((l) => items.some((i) => i.variantId === l.variantId));
   const allRefused = items.length > 0 && items.every((i) => refusedLines.some((l) => l.variantId === i.variantId));
   const refusalShown = refusalPhase !== 'none' && refusedLines.length > 0;
+  /** Every line was refused and the notice dismissed: nothing can be ordered, so Proceed to Payment stays disabled. */
+  const nothingToOrder = refusalPhase === 'dismissed' && allRefused;
 
   /** The api refused the order because some lines are unavailable (1.11): mark them and open the notice. */
   const handleUnavailable = (err: unknown): boolean => {
@@ -258,13 +262,13 @@ const Checkout = () => {
   );
   const unavailableNote =
     refusalPhase === 'dismissed' && refusedLines.length > 0 ? (
-      <CheckoutUnavailableNote count={refusedLines.length} onReview={() => setRefusalPhase('open')} />
+      <CheckoutUnavailableNote count={refusedLines.length} onReview={() => setRefusalPhase('open')} linkRef={reviewLinkRef} />
     ) : null;
   const unavailableNotice = (
     <UnavailableNotice
       open={refusalPhase === 'open' && refusedLines.length > 0}
       context="checkout"
-      returnFocusRef={proceedRef}
+      returnFocusRef={allRefused ? reviewLinkRef : proceedRef}
       unavailable={refusedLines}
       all={allRefused}
       onRemove={removeRefused}
@@ -547,6 +551,7 @@ const Checkout = () => {
           onBeforeProceed={reopenRefusal}
           notice={unavailableNotice}
           proceedRef={proceedRef}
+          proceedDisabled={nothingToOrder}
         />
       </Layout>
     );
@@ -678,7 +683,7 @@ const Checkout = () => {
               variant="shop"
               className="w-full h-12 text-base font-semibold"
               onClick={handleProceedToPayment}
-              disabled={!canProceed || isSubmitting}
+              disabled={!canProceed || isSubmitting || nothingToOrder}
             >
               {isSubmitting ? 'Placing Order...' : (paymentOption === 'pay-on-delivery' ? 'Place Order' : 'Proceed to Payment')}
             </Button>

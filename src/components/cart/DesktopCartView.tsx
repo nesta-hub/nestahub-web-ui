@@ -7,7 +7,7 @@ import { WalletBalancePill } from "@/components/wallet/WalletBalancePill";
 import { formatPrice } from "@/lib/api";
 import { useCheckoutGate } from "@/hooks/useCheckoutGate";
 import { ResumeOrderDrawer } from "./ResumeOrderDrawer";
-import { StillUnavailable, UnavailableNotice } from "./UnavailableNotice";
+import { CHECKOUT_BLOCKED_ID, CheckoutBlockedReason, StillUnavailable, UnavailableNotice } from "./UnavailableNotice";
 
 interface DesktopCartViewProps {
   onBack: () => void;
@@ -155,7 +155,7 @@ export function DesktopCartView({ onBack }: DesktopCartViewProps) {
                     <p className="-mt-2 text-xs text-shop-muted">Unavailable items are not included.</p>
                   )}
                   {gate.phase === "dismissed" && gate.markedCount > 0 && (
-                    <StillUnavailable count={gate.markedCount} onRemove={gate.removeUnavailable} />
+                    <StillUnavailable count={gate.markedCount} onRemove={gate.removeUnavailable} all={gate.allMarked} linkRef={gate.removeLinkRef} />
                   )}
 
                   <Button
@@ -163,8 +163,9 @@ export function DesktopCartView({ onBack }: DesktopCartViewProps) {
                     className="w-full h-12 text-base font-semibold rounded-2xl"
                     ref={gate.triggerRef}
                     onClick={gate.start}
-                    disabled={gate.checking}
+                    disabled={gate.checking || gate.allMarked}
                     aria-busy={gate.checking}
+                    aria-describedby={gate.allMarked ? CHECKOUT_BLOCKED_ID : undefined}
                   >
                     {gate.checking ? (
                       <>
@@ -175,6 +176,7 @@ export function DesktopCartView({ onBack }: DesktopCartViewProps) {
                       "Proceed to Checkout"
                     )}
                   </Button>
+                  {gate.allMarked && <CheckoutBlockedReason />}
                   <p className="text-center text-xs text-muted-foreground">
                     Secure checkout — your info is protected
                   </p>
@@ -213,7 +215,7 @@ export function DesktopCartView({ onBack }: DesktopCartViewProps) {
       <UnavailableNotice
         open={gate.phase === "notice"}
         context="cart"
-        returnFocusRef={gate.triggerRef}
+        returnFocusRef={gate.focusTarget}
         unavailable={gate.notice.unavailable}
         all={gate.notice.all}
         priceChanges={gate.notice.priceChanges}

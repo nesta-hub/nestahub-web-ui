@@ -279,3 +279,47 @@ describe("focus returns to Proceed to Payment on mobile too (D2, kept by N1)", (
     await waitFor(() => expect(document.activeElement).toHaveTextContent(/^Proceed to Payment$/));
   });
 });
+
+/**
+ * jsdom runs no CSS animations, so a mobile Drawer that has fully opened never gets the `animationend` that lets
+ * it unmount (and return focus) when it closes. Send the one a browser sends at the end of the closing slide.
+ */
+function finishClosingAnimations() {
+  for (const el of Array.from(document.querySelectorAll<HTMLElement>('[role="dialog"][data-state="closed"]'))) {
+    const end = new Event("animationend", { bubbles: true });
+    Object.defineProperty(end, "animationName", { value: getComputedStyle(el).animationName });
+    el.dispatchEvent(end);
+  }
+}
+
+// Change round 3 (user, 2026-12-05): with every line refused, the notice can be dismissed; Proceed to Payment then
+// stays disabled, with the red note, and "Review items" (which has focus) reopens the notice.
+describe("dismissing the notice when every line was refused (1.6, change round 3)", () => {
+  it.each([
+    ["desktop", "Esc", 1280],
+    ["desktop", "✕", 1280],
+    ["mobile", "✕", 390],
+    ["mobile", "Esc", 390],
+  ])("%s, %s", async (_, how, width) => {
+    orderAnswers = [{ status: 409, body: refusal(oil, pasta) }];
+    show(width, [oil, pasta]);
+    await fillIn();
+    proceed();
+    await waitFor(() => expect(screen.getByText("The items in your cart are currently unavailable")).toBeInTheDocument());
+
+    // Dismiss it once it has fully opened, as a shopper would.
+    await new Promise((r) => setTimeout(r, 300));
+    if (how === "Esc") fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    else await click("Close");
+    finishClosingAnimations();
+
+    expect(await screen.findByText("2 items are currently unavailable. Remove them to place your order.", {}, { timeout: 2000 })).toBeInTheDocument();
+    await waitFor(() => expect(document.activeElement).toHaveTextContent(/^Review items$/));
+    expect(screen.getByRole("button", { name: "Proceed to Payment", hidden: true })).toBeDisabled();
+    expect(screen.queryByText("the catalogue")).not.toBeInTheDocument();
+    expect(orderCalls()).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Review items", hidden: true }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Remove and go back to cart", hidden: true })).toBeInTheDocument());
+  });
+});

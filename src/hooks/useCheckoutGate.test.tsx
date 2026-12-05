@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useEffect } from "react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { CartProvider, useCart, type CartItem } from "@/contexts/CartContext";
 import type { CartCheckLine } from "@/lib/api";
 import Cart from "@/pages/Cart";
@@ -329,21 +329,122 @@ describe("focus returns to the Checkout button when the notice is dismissed (D2)
 });
 
 // Fix round 1, D4: in the cart drawer, the all-unavailable notice can't be closed by Esc, the overlay or a swipe.
-describe("the cart drawer's all-unavailable notice (D4)", () => {
-  it("keeps the cart drawer open on Esc", async () => {
-    cartCheck = { lines: [available(oil, { status: "variant_inactive" }), available(pasta, { status: "product_inactive" })] };
-    show("cart drawer", [oil, pasta]);
-    fireEvent.click(checkoutButton());
-    await screen.findByText("The items in your cart are currently unavailable");
-
-    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
-
-    await new Promise((r) => setTimeout(r, 50));
-    expect(screen.getByText("The items in your cart are currently unavailable")).toBeInTheDocument();
-    expect(screen.getByRole("dialog", { hidden: true })).toHaveAttribute("data-state", "open");
+// Change round 3 (user, 2026-12-05; replaces D4): with every line unavailable the notice can be dismissed. The
+// cart stays, marked and at ₦0, Checkout is disabled with a reason, and "Remove all" is the way on.
+describe("dismissing the all-unavailable notice (1.6, change round 3)", () => {
+  // jsdom has no PointerEvent, so a pointer event would lose its clientY: stand one in from MouseEvent.
+  beforeAll(() => {
+    if (!("PointerEvent" in window)) Object.defineProperty(window, "PointerEvent", { configurable: true, value: class extends MouseEvent {} });
   });
 
-  it("still lets an ordinary cart drawer close on Esc, as before", async () => {
+  const everything = () => ({ lines: [available(oil, { status: "variant_inactive" }), available(pasta, { status: "product_inactive", hasMultipleVariants: false })] });
+  const title = "The items in your cart are currently unavailable";
+
+  async function openAll(entry: Entry) {
+    cartCheck = everything();
+    show(entry, [oil, pasta]);
+    checkoutButton().focus();
+    fireEvent.click(document.activeElement!);
+    await screen.findByText(title);
+  }
+
+  /** What the cart shows once the notice is gone: marked lines, ₦0, Checkout disabled, "Remove all" focused. */
+  async function expectBlockedCart() {
+    await waitFor(() => expect(document.activeElement).toHaveTextContent(/^Remove all$/));
+    expect(screen.getAllByText("Currently unavailable")).toHaveLength(2);
+    expect(screen.getAllByText("₦0").length).toBeGreaterThan(0);
+    // `hidden`: in jsdom a closed mobile Drawer's animation never ends, so the page behind stays aria-hidden.
+    const checkout = screen.getByRole("button", { name: /^(Checkout|Proceed to Checkout)$/, hidden: true });
+    expect(checkout).toBeDisabled();
+    expect(checkout).toHaveAccessibleDescription("Nothing in your cart can be ordered right now.");
+    expect(screen.queryByTestId("checkout")).not.toBeInTheDocument();
+  }
+
+  it.each([
+    ["Esc", () => fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" })],
+    ["✕", () => fireEvent.click(screen.getByRole("button", { name: "Close" }))],
+    ["a click outside", () => fireEvent.pointerDown(document.body)],
+  ])("desktop cart, %s", async (_, dismiss) => {
+    await openAll("desktop cart");
+
+    dismiss();
+
+    await waitFor(() => expect(screen.queryByText(title)).not.toBeInTheDocument());
+    expect(screen.getByText("Unavailable items are not included.")).toBeInTheDocument();
+    await expectBlockedCart();
+  });
+
+  it("mobile cart page, ✕", async () => {
+    await openAll("mobile cart page");
+
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+
+    expect(await screen.findByText("2 items in your cart are currently unavailable.")).toBeInTheDocument();
+    await expectBlockedCart();
+  });
+
+  it("'Remove all' then empties the cart", async () => {
+    await openAll("desktop cart");
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    await waitFor(() => expect(document.activeElement).toHaveTextContent(/^Remove all$/));
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove all" }));
+
+    expect(await screen.findByText("Your cart is empty")).toBeInTheDocument();
+    expect(stored()).toEqual([]);
+  });
+
+  it("with one line, the link says 'Remove item'", async () => {
+    cartCheck = { lines: [available(oil, { status: "variant_inactive" })] };
+    show("desktop cart", [oil]);
+    fireEvent.click(checkoutButton());
+    await screen.findByText("The item in your cart is currently unavailable");
+
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+
+    await waitFor(() => expect(document.activeElement).toHaveTextContent(/^Remove item$/));
+    expect(checkoutButton()).toBeDisabled();
+  });
+
+  // The cart drawer: the notice is inside it. Dismissing the notice leaves the drawer open; the next Esc closes it.
+  const drawerDialog = () => screen.getByRole("dialog", { hidden: true });
+  it.each([
+    ["Esc", () => fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" })],
+    ["✕", () => fireEvent.click(screen.getByRole("button", { name: "Close", hidden: true }))],
+    ["a tap outside", () => fireEvent.pointerDown(document.body)],
+    [
+      "a swipe down",
+      () => {
+        fireEvent.pointerDown(screen.getByText(title), { clientY: 400 });
+        fireEvent.pointerUp(screen.getByText(title), { clientY: 520 });
+      },
+    ],
+  ])("cart drawer, %s dismisses the notice and leaves the drawer open", async (_, dismiss) => {
+    await openAll("cart drawer");
+
+    dismiss();
+
+    await waitFor(() => expect(screen.queryByText(title)).not.toBeInTheDocument());
+    expect(drawerDialog()).toHaveAttribute("data-state", "open");
+    expect(screen.getByText("2 items are currently unavailable and not included in the total.")).toBeInTheDocument();
+    await expectBlockedCart();
+
+    // A second Esc closes the drawer as usual.
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    await waitFor(() => expect(drawerDialog()).toHaveAttribute("data-state", "closed"));
+  });
+
+  it("a short tap in the drawer is not a swipe", async () => {
+    await openAll("cart drawer");
+
+    fireEvent.pointerDown(screen.getByText(title), { clientY: 400 });
+    fireEvent.pointerUp(screen.getByText(title), { clientY: 410 });
+
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.getByText(title)).toBeInTheDocument();
+  });
+
+  it("an ordinary cart drawer still closes on Esc, as before", async () => {
     show("cart drawer", [milk]);
     const drawer = await screen.findByRole("dialog", { hidden: true });
 

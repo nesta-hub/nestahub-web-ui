@@ -62,13 +62,21 @@ export function useCheckoutGate({ pendingMatch, onLeave }: Options) {
   const carry = useRef<CheckoutCarry>({});
   /** The Checkout button. Focus returns to it when the notice is dismissed (WCAG 2.4.3). */
   const triggerRef = useRef<HTMLButtonElement>(null);
+  /** The "Remove all" link, where focus goes when every line is unavailable and Checkout is disabled. */
+  const removeLinkRef = useRef<HTMLButtonElement>(null);
   const previousPhase = useRef<Phase>("idle");
+
+  const markedCount = items.filter((i) => unavailableIds.has(i.variantId)).length;
+  /** Every line is marked unavailable: nothing can be ordered, so Checkout is disabled until they are removed. */
+  const allMarked = items.length > 0 && markedCount === items.length;
+  /** Where focus goes when the notice is dismissed: Checkout, or "Remove all" when Checkout is disabled. */
+  const focusTarget = allMarked ? removeLinkRef : triggerRef;
 
   // The cart drawer's notice replaces the button in place, so nothing else brings focus back to it.
   useEffect(() => {
-    if (previousPhase.current === "notice" && phase === "dismissed") focusWhenReady(triggerRef);
+    if (previousPhase.current === "notice" && phase === "dismissed") focusWhenReady(focusTarget);
     previousPhase.current = phase;
-  }, [phase]);
+  }, [phase]); // eslint-disable-line react-hooks/exhaustive-deps -- runs on the phase change only
 
   const goToCheckout = () => {
     onLeave?.();
@@ -197,10 +205,11 @@ export function useCheckoutGate({ pendingMatch, onLeave }: Options) {
     goToCheckout();
   };
 
-  const markedCount = items.filter((i) => unavailableIds.has(i.variantId)).length;
-
   return {
     triggerRef,
+    removeLinkRef,
+    focusTarget,
+    allMarked,
     checking,
     phase,
     notice: { unavailable, all, priceChanges: found.priceChanges },
