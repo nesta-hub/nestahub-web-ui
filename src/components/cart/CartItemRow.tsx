@@ -127,7 +127,7 @@ export function CartItemRow({ item }: CartItemRowProps) {
 
         {unavailable && (
           <p className="mt-2">
-            <span className="inline-flex items-center rounded-full bg-destructive/10 px-2 py-0.5 text-[11px] font-semibold text-destructive">
+            <span className="inline-flex items-center rounded-full bg-destructive/10 px-2 py-0.5 text-[11px] font-semibold text-red-700">
               Currently unavailable
             </span>
           </p>

@@ -70,7 +70,7 @@ const refusal = (...lines: CartItem[]) => ({
 });
 
 let orderAnswers: Array<{ status: number; body: unknown }>;
-const fetchMock = vi.fn(async (url: string) => {
+const fetchMock = vi.fn(async (url: string, _init?: RequestInit) => {
   if (url.endsWith("/orders")) {
     const answer = orderAnswers.shift()!;
     return new Response(JSON.stringify(answer.body), { status: answer.status });
@@ -216,5 +216,25 @@ describe.each([
     expect(screen.getByText("Your total uses today's price. You can carry on as normal.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Dismiss price changes" }));
     expect(screen.queryByText("A price has changed since you added it")).not.toBeInTheDocument();
+  });
+});
+
+// Fix round 1, D2 (WCAG 2.4.3): focus goes back to Proceed to Payment when the refused-order notice closes.
+describe("focus returns to Proceed to Payment (D2)", () => {
+  it.each([
+    ["Not now", () => fireEvent.click(screen.getByRole("button", { name: "Not now" }))],
+    ["Esc", () => fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" })],
+  ])("desktop, %s", async (_, close) => {
+    orderAnswers = [{ status: 409, body: refusal(oil) }];
+    show(1280, [milk, oil]);
+    await fillIn();
+    const button = screen.getByRole("button", { name: "Proceed to Payment" });
+    button.focus();
+    fireEvent.click(button);
+    await screen.findByText("1 item is currently unavailable");
+
+    close();
+
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Proceed to Payment" })));
   });
 });

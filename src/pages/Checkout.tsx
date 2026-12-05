@@ -124,6 +124,8 @@ const Checkout = () => {
   const [refusalPhase, setRefusalPhase] = useState<'none' | 'open' | 'dismissed'>('none');
   const [removedHere, setRemovedHere] = useState<number | null>(null);
   const [leavingToCart, setLeavingToCart] = useState(false);
+  /** Proceed to Payment: focus returns to it when the notice closes (WCAG 2.4.3). */
+  const proceedRef = useRef<HTMLButtonElement>(null);
 
   const source = searchParams.get('source');
   const orderType: 'shop' | 'bundle' | 'custom_gift' =
@@ -262,6 +264,7 @@ const Checkout = () => {
     <UnavailableNotice
       open={refusalPhase === 'open' && refusedLines.length > 0}
       context="checkout"
+      returnFocusRef={proceedRef}
       unavailable={refusedLines}
       all={allRefused}
       onRemove={removeRefused}
@@ -543,6 +546,7 @@ const Checkout = () => {
           onOrderError={handleUnavailable}
           onBeforeProceed={reopenRefusal}
           notice={unavailableNotice}
+          proceedRef={proceedRef}
         />
       </Layout>
     );
@@ -670,6 +674,7 @@ const Checkout = () => {
               <p className="text-sm text-destructive text-center">{submitError}</p>
             )}
             <Button
+              ref={proceedRef}
               variant="shop"
               className="w-full h-12 text-base font-semibold"
               onClick={handleProceedToPayment}
@@ -723,7 +728,7 @@ function ShopOrderSummary({ items }: { items: CartItem[] }) {
                   {item.isAutoRenew && <span className="ml-1 text-primary">Subscribe</span>}
                 </p>
                 {gone && (
-                  <span className="mt-0.5 inline-flex rounded-full bg-destructive/10 px-2 py-px text-[10px] font-semibold text-destructive">
+                  <span className="mt-0.5 inline-flex rounded-full bg-destructive/10 px-2 py-px text-[10px] font-semibold text-red-700">
                     Currently unavailable
                   </span>
                 )}

@@ -1,9 +1,10 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useCart, type CartItem } from "@/contexts/CartContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { api } from "@/lib/api";
 import { evaluateCartCheck, type CartCheckOutcome, type PriceChange } from "@/lib/cartCheck";
+import { focusWhenReady } from "@/lib/focusWhenReady";
 
 /** How long the Checkout check may take before the shopper is let through without it (1.8). */
 export const CART_CHECK_TIMEOUT_MS = 8000;
@@ -59,6 +60,15 @@ export function useCheckoutGate({ pendingMatch, onLeave }: Options) {
   const [showResume, setShowResume] = useState(false);
   const [isCancelling, setIsCancelling] = useState(false);
   const carry = useRef<CheckoutCarry>({});
+  /** The Checkout button. Focus returns to it when the notice is dismissed (WCAG 2.4.3). */
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const previousPhase = useRef<Phase>("idle");
+
+  // The cart drawer's notice replaces the button in place, so nothing else brings focus back to it.
+  useEffect(() => {
+    if (previousPhase.current === "notice" && phase === "dismissed") focusWhenReady(triggerRef);
+    previousPhase.current = phase;
+  }, [phase]);
 
   const goToCheckout = () => {
     onLeave?.();
@@ -190,6 +200,7 @@ export function useCheckoutGate({ pendingMatch, onLeave }: Options) {
   const markedCount = items.filter((i) => unavailableIds.has(i.variantId)).length;
 
   return {
+    triggerRef,
     checking,
     phase,
     notice: { unavailable, all, priceChanges: found.priceChanges },

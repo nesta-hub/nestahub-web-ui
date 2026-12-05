@@ -161,6 +161,7 @@ export function DesktopCartView({ onBack }: DesktopCartViewProps) {
                   <Button
                     variant="shop"
                     className="w-full h-12 text-base font-semibold rounded-2xl"
+                    ref={gate.triggerRef}
                     onClick={gate.start}
                     disabled={gate.checking}
                     aria-busy={gate.checking}
@@ -212,6 +213,7 @@ export function DesktopCartView({ onBack }: DesktopCartViewProps) {
       <UnavailableNotice
         open={gate.phase === "notice"}
         context="cart"
+        returnFocusRef={gate.triggerRef}
         unavailable={gate.notice.unavailable}
         all={gate.notice.all}
         priceChanges={gate.notice.priceChanges}

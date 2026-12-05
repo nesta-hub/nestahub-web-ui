@@ -104,6 +104,7 @@ const Cart = () => {
               <Button
                 variant="shop"
                 className="w-full h-12 rounded-xl text-base"
+                ref={gate.triggerRef}
                 onClick={handleCheckout}
                 disabled={gate.checking}
                 aria-busy={gate.checking}
@@ -135,6 +136,7 @@ const Cart = () => {
       <UnavailableNotice
         open={gate.phase === 'notice'}
         context="cart"
+        returnFocusRef={gate.triggerRef}
         unavailable={gate.notice.unavailable}
         all={gate.notice.all}
         priceChanges={gate.notice.priceChanges}

@@ -1,4 +1,4 @@
-import { type ReactNode, useState, useRef, useEffect } from "react";
+import { type ReactNode, type Ref, useState, useRef, useEffect } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { metaPixel } from "@/lib/metaPixel";
 import { ArrowLeft, ShieldCheck, Clock, Package, Truck } from "lucide-react";
@@ -62,6 +62,8 @@ interface DesktopCheckoutViewProps {
   onBeforeProceed?: () => boolean;
   /** A dialog the page owns, rendered with the form so the details stay as they are. */
   notice?: ReactNode;
+  /** The Proceed to Payment button, so the page's notice can return focus to it. */
+  proceedRef?: Ref<HTMLButtonElement>;
 }
 
 export function DesktopCheckoutView({
@@ -79,6 +81,7 @@ export function DesktopCheckoutView({
   onOrderError,
   onBeforeProceed,
   notice,
+  proceedRef,
 }: DesktopCheckoutViewProps) {
   const navigate = useNavigate();
   const location = useLocation();
@@ -481,6 +484,7 @@ export function DesktopCheckoutView({
                 )}
 
                 <Button
+                  ref={proceedRef}
                   variant="shop"
                   className="w-full h-12 text-base font-semibold rounded-2xl"
                   disabled={!canProceed || isSubmitting}

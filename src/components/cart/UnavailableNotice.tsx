@@ -1,3 +1,4 @@
+import type { RefObject } from "react";
 import { AlertCircle, CheckCircle2, Info, X } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Drawer, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
@@ -6,6 +7,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { formatPrice } from "@/lib/api";
 import { CloudinaryPresets } from "@/lib/cloudinary";
 import { noticeName, type NoticeLine, type PriceChange } from "@/lib/cartCheck";
+import { focusWhenReady } from "@/lib/focusWhenReady";
 import { cn } from "@/lib/utils";
 
 /**
@@ -112,11 +114,16 @@ function PriceSection({ lines }: { lines: PriceChange[] }) {
   );
 }
 
+/** The secondary button's hover and press colours, readable in the notice (≥ 4.5:1) without changing the outline variant elsewhere. */
+const SECONDARY_BUTTON = "border-border text-base hover:bg-secondary hover:text-foreground active:bg-secondary active:text-foreground";
+
 interface NoticeProps extends CopyInput {
   open: boolean;
   priceChanges?: PriceChange[];
   onRemove: () => void;
   onDismiss: () => void;
+  /** Where focus goes back to when the notice closes: the button that opened it (WCAG 2.4.3). */
+  returnFocusRef?: RefObject<HTMLElement | null>;
 }
 
 /**
@@ -124,7 +131,7 @@ interface NoticeProps extends CopyInput {
  * Same pattern as ResumeOrderDrawer: a Dialog on desktop, a bottom Drawer on mobile.
  * When every line is unavailable there is no way to dismiss it: Remove is the only action (1.6).
  */
-export function UnavailableNotice({ open, context, unavailable, all, priceChanges = [], onRemove, onDismiss }: NoticeProps) {
+export function UnavailableNotice({ open, context, unavailable, all, priceChanges = [], onRemove, onDismiss, returnFocusRef }: NoticeProps) {
   const isMobile = useIsMobile();
   const copy = noticeCopy({ context, unavailable, all });
 
@@ -141,7 +148,7 @@ export function UnavailableNotice({ open, context, unavailable, all, priceChange
         {copy.primary}
       </Button>
       {copy.secondary && (
-        <Button variant="outline" className="h-12 w-full rounded-xl border-border text-base hover:bg-secondary" onClick={onDismiss}>
+        <Button variant="outline" className={cn("h-12 w-full rounded-xl", SECONDARY_BUTTON)} onClick={onDismiss}>
           {copy.secondary}
         </Button>
       )}
@@ -152,6 +159,14 @@ export function UnavailableNotice({ open, context, unavailable, all, priceChange
     if (!next && !all) onDismiss();
   };
 
+  // The notice opens from code, not from a trigger, so the button that opened it (disabled while "Checking…")
+  // is not where Radix would return focus. Send it back there explicitly.
+  const onCloseAutoFocus = (e: Event) => {
+    if (!returnFocusRef) return;
+    e.preventDefault();
+    focusWhenReady(returnFocusRef);
+  };
+
   if (!isMobile) {
     return (
       <Dialog open={open} onOpenChange={onOpenChange}>
@@ -159,10 +174,11 @@ export function UnavailableNotice({ open, context, unavailable, all, priceChange
           className={cn("max-w-md gap-0 rounded-3xl p-8", all && "[&>button]:hidden")}
           onEscapeKeyDown={(e) => all && e.preventDefault()}
           onInteractOutside={(e) => all && e.preventDefault()}
+          onCloseAutoFocus={onCloseAutoFocus}
         >
           <DialogHeader className="mb-5">
             <DialogTitle className="text-lg font-bold text-foreground">{copy.title}</DialogTitle>
-            <DialogDescription className="mt-2 text-sm text-muted-foreground">{copy.description}</DialogDescription>
+            <DialogDescription className="mt-2 text-sm text-shop-muted">{copy.description}</DialogDescription>
           </DialogHeader>
           {body}
           <div className="mt-6">{buttons}</div>
@@ -173,10 +189,10 @@ export function UnavailableNotice({ open, context, unavailable, all, priceChange
 
   return (
     <Drawer open={open} onOpenChange={onOpenChange} dismissible={!all}>
-      <DrawerContent className="max-h-[90vh]">
+      <DrawerContent className="max-h-[90vh]" onCloseAutoFocus={onCloseAutoFocus}>
         <DrawerHeader className="px-6 pb-2 pt-6 text-left">
           <DrawerTitle className="text-lg font-bold text-foreground">{copy.title}</DrawerTitle>
-          <DrawerDescription className="mt-2 text-sm text-muted-foreground">{copy.description}</DrawerDescription>
+          <DrawerDescription className="mt-2 text-sm text-shop-muted">{copy.description}</DrawerDescription>
         </DrawerHeader>
         <div className="overflow-y-auto px-6 py-2">{body}</div>
         <DrawerFooter className="px-6 pb-8 pt-4">{buttons}</DrawerFooter>
@@ -197,7 +213,7 @@ export function InlineUnavailableNotice({ unavailable, all, priceChanges = [], o
         <h3 id="nh17-inline-title" className="text-base font-bold text-foreground">
           {copy.title}
         </h3>
-        <p id="nh17-inline-desc" className="mt-1 text-sm text-muted-foreground">
+        <p id="nh17-inline-desc" className="mt-1 text-sm text-shop-muted">
           {copy.description}
         </p>
       </div>
@@ -208,7 +224,7 @@ export function InlineUnavailableNotice({ unavailable, all, priceChanges = [], o
           {copy.primary}
         </Button>
         {copy.secondary && (
-          <Button variant="outline" className="h-12 flex-1 rounded-xl border-border text-base hover:bg-secondary" onClick={onDismiss}>
+          <Button variant="outline" className={cn("h-12 flex-1 rounded-xl", SECONDARY_BUTTON)} onClick={onDismiss}>
             {copy.secondary}
           </Button>
         )}
@@ -226,7 +242,7 @@ export function StillUnavailable({ count, onRemove }: { count: number; onRemove:
         <p className="font-medium text-foreground">
           {count === 1 ? "1 item in your cart is currently unavailable." : `${count} items in your cart are currently unavailable.`}
         </p>
-        <button type="button" onClick={onRemove} className="mt-1 text-sm font-semibold text-primary underline-offset-4 hover:underline">
+        <button type="button" onClick={onRemove} className="mt-1 text-sm font-semibold text-shop-brown underline-offset-4 hover:underline">
           Remove {count === 1 ? "it" : `${count === 2 ? "both" : "them"}`}
         </button>
       </div>
@@ -291,7 +307,7 @@ export function CheckoutUnavailableNote({ count, onReview }: { count: number; on
         <p className="text-foreground">
           {count === 1 ? "1 item is" : `${count} items are`} currently unavailable. Remove {count === 1 ? "it" : "them"} to place your order.
         </p>
-        <button type="button" onClick={onReview} className="mt-1 font-semibold text-primary underline-offset-4 hover:underline">
+        <button type="button" onClick={onReview} className="mt-1 font-semibold text-shop-brown underline-offset-4 hover:underline">
           Review items
         </button>
       </div>

@@ -14,6 +14,8 @@ export function CartDrawer() {
   const { items, itemCount, totalAmount, isCartOpen, closeCart } = useCart();
   // The drawer never looked for an unfinished order; with the check it still goes straight on to /checkout (1.7).
   const gate = useCheckoutGate({ pendingMatch: false, onLeave: closeCart });
+  // With every line unavailable, Remove is the only way on: Esc, the overlay and a swipe don't close the drawer.
+  const locked = gate.phase === 'notice' && gate.notice.all;
 
   const handleProceed = () => {
     metaPixel.initiateCheckout({
@@ -28,7 +30,7 @@ export function CartDrawer() {
   const sortedRenewals = futurePayments(items);
 
   return (
-    <Drawer open={isCartOpen} onOpenChange={(open) => !open && closeCart()}>
+    <Drawer open={isCartOpen} onOpenChange={(open) => !open && !locked && closeCart()} dismissible={!locked}>
       <DrawerContent className="h-[85vh] overflow-hidden">
         <div className="flex flex-col h-full">
           {/* Header */}
@@ -97,6 +99,7 @@ export function CartDrawer() {
                     <Button
                       variant="shop"
                       className="w-full h-12 rounded-xl text-base"
+                      ref={gate.triggerRef}
                       onClick={handleProceed}
                       disabled={gate.checking}
                       aria-busy={gate.checking}

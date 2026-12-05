@@ -283,3 +283,64 @@ describe("with everything available, Checkout behaves as today (1.7)", () => {
     expect(JSON.parse(String(init?.body)).items.map((i: { variantId: string }) => i.variantId)).toEqual(["v-milk"]);
   });
 });
+
+// Fix round 1, D2 (WCAG 2.4.3): with the keyboard, focus goes back to Checkout when the notice is dismissed.
+describe("focus returns to the Checkout button when the notice is dismissed (D2)", () => {
+  const someUnavailable = () => ({ lines: [available(milk), available(oil, { status: "variant_inactive" })] });
+  /** Focus Checkout and activate it, as Enter does. */
+  const pressCheckout = () => {
+    checkoutButton().focus();
+    fireEvent.click(document.activeElement!);
+  };
+
+  it.each([
+    ["Esc", () => fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" })],
+    ["Stay on cart", () => fireEvent.click(screen.getByRole("button", { name: "Stay on cart" }))],
+    ["✕", () => fireEvent.click(screen.getByRole("button", { name: "Close" }))],
+  ])("desktop cart, %s", async (_, close) => {
+    cartCheck = someUnavailable();
+    show("desktop cart", [milk, oil]);
+    pressCheckout();
+    await screen.findByText("1 item is currently unavailable");
+    await waitFor(() => expect(screen.getByRole("dialog")).toContainElement(document.activeElement as HTMLElement));
+
+    close();
+
+    await waitFor(() => expect(document.activeElement).toBe(checkoutButton()));
+  });
+
+  it("cart drawer, Stay on cart (the notice replaced the button, which comes back focused)", async () => {
+    cartCheck = someUnavailable();
+    show("cart drawer", [milk, oil]);
+    pressCheckout();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Stay on cart", hidden: true }));
+
+    await waitFor(() => expect(document.activeElement).toHaveTextContent(/^Checkout$/));
+  });
+});
+
+// Fix round 1, D4: in the cart drawer, the all-unavailable notice can't be closed by Esc, the overlay or a swipe.
+describe("the cart drawer's all-unavailable notice (D4)", () => {
+  it("keeps the cart drawer open on Esc", async () => {
+    cartCheck = { lines: [available(oil, { status: "variant_inactive" }), available(pasta, { status: "product_inactive" })] };
+    show("cart drawer", [oil, pasta]);
+    fireEvent.click(checkoutButton());
+    await screen.findByText("The items in your cart are currently unavailable");
+
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.getByText("The items in your cart are currently unavailable")).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { hidden: true })).toHaveAttribute("data-state", "open");
+  });
+
+  it("still lets an ordinary cart drawer close on Esc, as before", async () => {
+    show("cart drawer", [milk]);
+    const drawer = await screen.findByRole("dialog", { hidden: true });
+
+    fireEvent.keyDown(checkoutButton(), { key: "Escape" });
+
+    await waitFor(() => expect(drawer).toHaveAttribute("data-state", "closed"));
+  });
+});
