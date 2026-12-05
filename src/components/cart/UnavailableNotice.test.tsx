@@ -88,18 +88,30 @@ describe("UnavailableNotice (desktop Dialog)", () => {
     expect(onDismiss).toHaveBeenCalledTimes(2);
   });
 
-  it("offers only removal when every line is unavailable: no close button, and Escape does nothing (1.6)", () => {
+  // Change round 3 (user, 2026-12-05): 1.6 now lets the notice be dismissed; Remove stays its only button.
+  it.each([
+    ["Esc", (dialog: HTMLElement) => fireEvent.keyDown(dialog, { key: "Escape" })],
+    ["✕", (dialog: HTMLElement) => fireEvent.click(within(dialog).getByRole("button", { name: "Close" }))],
+  ])("with every line unavailable, Remove is the only button and %s dismisses it (1.6)", (_, dismiss) => {
     render(<UnavailableNotice open context="cart" unavailable={[oil, pasta]} all onRemove={onRemove} onDismiss={onDismiss} />);
 
     const dialog = screen.getByRole("dialog");
-    // The Dialog's own ✕ is hidden by a class (jsdom applies no CSS, so the class is what can be checked).
-    expect(dialog.className).toContain("[&>button]:hidden");
+    expect(dialog.className).not.toContain("[&>button]:hidden");
     expect(within(dialog).queryByRole("button", { name: "Stay on cart" })).not.toBeInTheDocument();
-    fireEvent.keyDown(dialog, { key: "Escape" });
-    expect(onDismiss).not.toHaveBeenCalled();
+    dismiss(dialog);
+    expect(onDismiss).toHaveBeenCalledTimes(1);
 
     fireEvent.click(within(dialog).getByRole("button", { name: "Remove items" }));
     expect(onRemove).toHaveBeenCalledTimes(1);
+  });
+
+  it("on mobile, with every line unavailable, the Drawer has a ✕ that dismisses it (1.6)", () => {
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 });
+    render(<UnavailableNotice open context="cart" unavailable={[oil]} all onRemove={onRemove} onDismiss={onDismiss} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+
+    expect(onDismiss).toHaveBeenCalledTimes(1);
   });
 
   it("shows changed prices with the notice, old and new (1.9)", () => {

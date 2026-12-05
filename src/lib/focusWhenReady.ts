@@ -10,5 +10,5 @@ export function focusWhenReady(ref: RefObject<HTMLElement | null>, tries = 30) {
     el.focus();
     return;
   }
-  if (tries > 0) window.setTimeout(() => focusWhenReady(ref, tries - 1), 16);
+  if (tries > 0) setTimeout(() => focusWhenReady(ref, tries - 1), 16);
 }

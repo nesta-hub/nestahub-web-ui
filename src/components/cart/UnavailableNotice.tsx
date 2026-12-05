@@ -1,7 +1,7 @@
-import { useEffect, useRef, type RefObject } from "react";
+import { useEffect, useRef, type Ref, type RefObject } from "react";
 import { AlertCircle, CheckCircle2, Info, X } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Drawer, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
+import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
 import { Button } from "@/components/ui/button";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { formatPrice } from "@/lib/api";
@@ -129,7 +129,8 @@ interface NoticeProps extends CopyInput {
 /**
  * The unavailable-items notice on the cart page and the checkout page (1.3–1.6, 1.11).
  * Same pattern as ResumeOrderDrawer: a Dialog on desktop, a bottom Drawer on mobile.
- * When every line is unavailable there is no way to dismiss it: Remove is the only action (1.6).
+ * It can always be dismissed: outside, Esc, a swipe or ✕. When every line is unavailable, Remove is its only
+ * button (1.6, as changed by the user on 2026-12-05) and the page then keeps Checkout disabled.
  */
 export function UnavailableNotice({ open, context, unavailable, all, priceChanges = [], onRemove, onDismiss, returnFocusRef }: NoticeProps) {
   const isMobile = useIsMobile();
@@ -156,7 +157,7 @@ export function UnavailableNotice({ open, context, unavailable, all, priceChange
   );
 
   const onOpenChange = (next: boolean) => {
-    if (!next && !all) onDismiss();
+    if (!next) onDismiss();
   };
 
   // Whether the notice is open now, and whether it has been open since focus was last sent back.
@@ -183,9 +184,7 @@ export function UnavailableNotice({ open, context, unavailable, all, priceChange
     return (
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent
-          className={cn("max-w-md gap-0 rounded-3xl p-8", all && "[&>button]:hidden")}
-          onEscapeKeyDown={(e) => all && e.preventDefault()}
-          onInteractOutside={(e) => all && e.preventDefault()}
+          className="max-w-md gap-0 rounded-3xl p-8"
           onCloseAutoFocus={onCloseAutoFocus}
         >
           <DialogHeader className="mb-5">
@@ -200,9 +199,16 @@ export function UnavailableNotice({ open, context, unavailable, all, priceChange
   }
 
   return (
-    <Drawer open={open} onOpenChange={onOpenChange} dismissible={!all}>
+    <Drawer open={open} onOpenChange={onOpenChange}>
       <DrawerContent className="max-h-[90vh]" onCloseAutoFocus={onCloseAutoFocus}>
-        <DrawerHeader className="px-6 pb-2 pt-6 text-left">
+        <DrawerHeader className="relative px-6 pb-2 pt-6 text-left">
+          {/* With no second button, ✕ is the visible way to dismiss it, as on desktop. It closes the Drawer the
+              way Esc and a swipe do, so onOpenChange dismisses the notice. */}
+          {all && (
+            <DrawerClose aria-label="Close" className={cn(CLOSE_BUTTON, "absolute right-4 top-4")}>
+              <X className="h-4 w-4" aria-hidden="true" />
+            </DrawerClose>
+          )}
           <DrawerTitle className="text-lg font-bold text-foreground">{copy.title}</DrawerTitle>
           <DrawerDescription className="mt-2 text-sm text-shop-muted">{copy.description}</DrawerDescription>
         </DrawerHeader>
@@ -220,8 +226,9 @@ export function UnavailableNotice({ open, context, unavailable, all, priceChange
 export function InlineUnavailableNotice({ unavailable, all, priceChanges = [], onRemove, onDismiss }: Omit<NoticeProps, "open" | "context">) {
   const copy = noticeCopy({ context: "cart", unavailable, all });
   return (
-    <section role="alertdialog" aria-labelledby="nh17-inline-title" aria-describedby="nh17-inline-desc" className="space-y-3">
-      <div>
+    <section role="alertdialog" aria-labelledby="nh17-inline-title" aria-describedby="nh17-inline-desc" className="relative space-y-3">
+      {all && <CloseButton onClick={onDismiss} className="absolute -right-2 -top-2" />}
+      <div className={cn(all && "pr-8")}>
         <h3 id="nh17-inline-title" className="text-base font-bold text-foreground">
           {copy.title}
         </h3>
@@ -245,8 +252,35 @@ export function InlineUnavailableNotice({ unavailable, all, priceChanges = [], o
   );
 }
 
-/** After "Stay on cart" (1.5): the lines stay marked, and this says so next to the Checkout button. */
-export function StillUnavailable({ count, onRemove }: { count: number; onRemove: () => void }) {
+/** The notice's ✕, where it has no second button to dismiss it with. */
+const CLOSE_BUTTON = "flex h-8 w-8 items-center justify-center rounded-full text-shop-muted transition-colors hover:bg-secondary hover:text-foreground";
+function CloseButton({ onClick, className }: { onClick: () => void; className?: string }) {
+  return (
+    <button type="button" onClick={onClick} aria-label="Close" className={cn(CLOSE_BUTTON, className)}>
+      <X className="h-4 w-4" aria-hidden="true" />
+    </button>
+  );
+}
+
+/** "Remove all" (or "Remove item") when every line is unavailable; otherwise "Remove it / both / them". */
+const removeLabel = (count: number, all: boolean) =>
+  all ? (count === 1 ? "Remove item" : "Remove all") : `Remove ${count === 1 ? "it" : count === 2 ? "both" : "them"}`;
+
+/** "Nothing in your cart can be ordered right now." under the disabled Checkout button. */
+export const CHECKOUT_BLOCKED_ID = "nh17-checkout-blocked";
+export function CheckoutBlockedReason({ className }: { className?: string }) {
+  return (
+    <p id={CHECKOUT_BLOCKED_ID} className={cn("text-center text-xs text-shop-muted", className)}>
+      Nothing in your cart can be ordered right now.
+    </p>
+  );
+}
+
+/**
+ * After the notice is dismissed (1.5): the lines stay marked, and this says so next to the Checkout button.
+ * With every line unavailable, Checkout is disabled and this link is the way on.
+ */
+export function StillUnavailable({ count, onRemove, all = false, linkRef }: { count: number; onRemove: () => void; all?: boolean; linkRef?: Ref<HTMLButtonElement> }) {
   return (
     <div role="status" className="flex items-start gap-2.5 rounded-xl border border-destructive/20 bg-destructive/5 p-3 text-sm">
       <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" aria-hidden="true" />
@@ -254,20 +288,25 @@ export function StillUnavailable({ count, onRemove }: { count: number; onRemove:
         <p className="font-medium text-foreground">
           {count === 1 ? "1 item in your cart is currently unavailable." : `${count} items in your cart are currently unavailable.`}
         </p>
-        <button type="button" onClick={onRemove} className="mt-1 text-sm font-semibold text-shop-brown underline-offset-4 hover:underline">
-          Remove {count === 1 ? "it" : `${count === 2 ? "both" : "them"}`}
+        <button ref={linkRef} type="button" onClick={onRemove} className="mt-1 text-sm font-semibold text-shop-brown underline-offset-4 hover:underline">
+          {removeLabel(count, all)}
         </button>
       </div>
     </div>
   );
 }
 
-/** The cart drawer after "Stay on cart". */
-export function DrawerStillUnavailable({ count }: { count: number }) {
+/** The cart drawer after the notice is dismissed. With every line unavailable it also offers "Remove all". */
+export function DrawerStillUnavailable({ count, onRemove, linkRef }: { count: number; onRemove?: () => void; linkRef?: Ref<HTMLButtonElement> }) {
   return (
-    <p role="status" className="mb-3 rounded-xl bg-destructive/5 px-3 py-2 text-sm text-foreground">
-      {count === 1 ? "1 item is" : `${count} items are`} currently unavailable and not included in the total.
-    </p>
+    <div role="status" className="mb-3 rounded-xl bg-destructive/5 px-3 py-2 text-sm text-foreground">
+      <p>{count === 1 ? "1 item is" : `${count} items are`} currently unavailable and not included in the total.</p>
+      {onRemove && (
+        <button ref={linkRef} type="button" onClick={onRemove} className="mt-1 text-sm font-semibold text-shop-brown underline-offset-4 hover:underline">
+          {removeLabel(count, true)}
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -311,7 +350,7 @@ export function CheckoutPriceNotice({ lines, onDismiss }: { lines: PriceChange[]
 }
 
 /** Checkout, after "Not now": above the button, why the order can't go through yet. */
-export function CheckoutUnavailableNote({ count, onReview }: { count: number; onReview: () => void }) {
+export function CheckoutUnavailableNote({ count, onReview, linkRef }: { count: number; onReview: () => void; linkRef?: Ref<HTMLButtonElement> }) {
   return (
     <div role="alert" className="flex items-start gap-2 rounded-xl border border-destructive/20 bg-destructive/5 p-3 text-sm">
       <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" aria-hidden="true" />
@@ -319,7 +358,7 @@ export function CheckoutUnavailableNote({ count, onReview }: { count: number; on
         <p className="text-foreground">
           {count === 1 ? "1 item is" : `${count} items are`} currently unavailable. Remove {count === 1 ? "it" : "them"} to place your order.
         </p>
-        <button type="button" onClick={onReview} className="mt-1 font-semibold text-shop-brown underline-offset-4 hover:underline">
+        <button ref={linkRef} type="button" onClick={onReview} className="mt-1 font-semibold text-shop-brown underline-offset-4 hover:underline">
           Review items
         </button>
       </div>

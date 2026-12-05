@@ -5,7 +5,7 @@ import { useCart } from "@/contexts/CartContext";
 import { CartItemRow } from "@/components/cart/CartItemRow";
 import { DesktopCartView } from "@/components/cart/DesktopCartView";
 import { ResumeOrderDrawer } from "@/components/cart/ResumeOrderDrawer";
-import { StillUnavailable, UnavailableNotice } from "@/components/cart/UnavailableNotice";
+import { CHECKOUT_BLOCKED_ID, CheckoutBlockedReason, StillUnavailable, UnavailableNotice } from "@/components/cart/UnavailableNotice";
 import { useCheckoutGate } from "@/hooks/useCheckoutGate";
 import { formatPrice } from "@/lib/api";
 import { futurePayments } from "@/lib/futurePayments";
@@ -72,7 +72,7 @@ const Cart = () => {
             <div className="sticky bottom-0 bg-background border-t border-border px-4 py-4">
               {gate.phase === 'dismissed' && gate.markedCount > 0 && (
                 <div className="mb-3">
-                  <StillUnavailable count={gate.markedCount} onRemove={gate.removeUnavailable} />
+                  <StillUnavailable count={gate.markedCount} onRemove={gate.removeUnavailable} all={gate.allMarked} linkRef={gate.removeLinkRef} />
                 </div>
               )}
               <div className="flex items-center justify-between mb-3">
@@ -106,8 +106,9 @@ const Cart = () => {
                 className="w-full h-12 rounded-xl text-base"
                 ref={gate.triggerRef}
                 onClick={handleCheckout}
-                disabled={gate.checking}
+                disabled={gate.checking || gate.allMarked}
                 aria-busy={gate.checking}
+                aria-describedby={gate.allMarked ? CHECKOUT_BLOCKED_ID : undefined}
               >
                 {gate.checking ? (
                   <>
@@ -118,6 +119,7 @@ const Cart = () => {
                   'Checkout'
                 )}
               </Button>
+              {gate.allMarked && <CheckoutBlockedReason className="mt-2" />}
             </div>
           </>
         ) : (
@@ -136,7 +138,7 @@ const Cart = () => {
       <UnavailableNotice
         open={gate.phase === 'notice'}
         context="cart"
-        returnFocusRef={gate.triggerRef}
+        returnFocusRef={gate.focusTarget}
         unavailable={gate.notice.unavailable}
         all={gate.notice.all}
         priceChanges={gate.notice.priceChanges}

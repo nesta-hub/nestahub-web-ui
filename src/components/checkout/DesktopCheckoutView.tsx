@@ -64,6 +64,8 @@ interface DesktopCheckoutViewProps {
   notice?: ReactNode;
   /** The Proceed to Payment button, so the page's notice can return focus to it. */
   proceedRef?: Ref<HTMLButtonElement>;
+  /** Keeps Proceed to Payment disabled (NH-17: every line unavailable). */
+  proceedDisabled?: boolean;
 }
 
 export function DesktopCheckoutView({
@@ -82,6 +84,7 @@ export function DesktopCheckoutView({
   onBeforeProceed,
   notice,
   proceedRef,
+  proceedDisabled,
 }: DesktopCheckoutViewProps) {
   const navigate = useNavigate();
   const location = useLocation();
@@ -487,7 +490,7 @@ export function DesktopCheckoutView({
                   ref={proceedRef}
                   variant="shop"
                   className="w-full h-12 text-base font-semibold rounded-2xl"
-                  disabled={!canProceed || isSubmitting}
+                  disabled={!canProceed || isSubmitting || proceedDisabled}
                   onClick={handleProceedToPayment}
                 >
                   {isSubmitting
