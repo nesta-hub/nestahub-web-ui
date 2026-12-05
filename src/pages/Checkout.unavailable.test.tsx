@@ -171,6 +171,9 @@ describe.each([
 
     expect(await screen.findByText("2 items are currently unavailable. Remove them to place your order.")).toBeInTheDocument();
     expect(screen.getAllByText("Currently unavailable")).toHaveLength(2);
+    // N2: the marked lines in the summary are readable (shop-muted).
+    expect(screen.getByText("Vegetable Oil")).toHaveClass("text-shop-muted");
+    expect(screen.getByText("₦9,800")).toHaveClass("text-shop-muted", "line-through");
     proceed();
     expect(await screen.findByRole("button", { name: "Remove and continue" })).toBeInTheDocument();
     expect(orderCalls()).toHaveLength(1);
@@ -236,5 +239,43 @@ describe("focus returns to Proceed to Payment (D2)", () => {
     close();
 
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Proceed to Payment" })));
+  });
+});
+
+// Fix round 2, N1: the first time the notice opens on mobile (after "Placing your order…" gives way to the form
+// again), focus goes into the notice and stays there; it is not pulled back to Proceed to Payment behind it.
+describe("focus moves into the notice when it opens (N1)", () => {
+  it.each([
+    ["mobile", 390],
+    ["desktop", 1280],
+  ])("%s, first open after the refusal", async (_, width) => {
+    orderAnswers = [{ status: 409, body: refusal(oil) }];
+    show(width, [milk, oil]);
+    await fillIn();
+    const button = screen.getByRole("button", { name: "Proceed to Payment" });
+    button.focus();
+    fireEvent.click(button);
+    await waitFor(() => expect(screen.getByText("1 item is currently unavailable")).toBeInTheDocument());
+
+    // Long enough for any late focus move (focusWhenReady retries for up to ~0.5 s).
+    await new Promise((r) => setTimeout(r, 600));
+
+    expect(document.activeElement).toHaveTextContent(/^Remove and continue$/);
+  });
+});
+
+describe("focus returns to Proceed to Payment on mobile too (D2, kept by N1)", () => {
+  it("mobile, Not now", async () => {
+    orderAnswers = [{ status: 409, body: refusal(oil) }];
+    show(390, [milk, oil]);
+    await fillIn();
+    const button = screen.getByRole("button", { name: "Proceed to Payment" });
+    button.focus();
+    fireEvent.click(button);
+    await waitFor(() => expect(document.activeElement).toHaveTextContent(/^Remove and continue$/));
+
+    fireEvent.click(screen.getByRole("button", { name: "Not now" }));
+
+    await waitFor(() => expect(document.activeElement).toHaveTextContent(/^Proceed to Payment$/));
   });
 });

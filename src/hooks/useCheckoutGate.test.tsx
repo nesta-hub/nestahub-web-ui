@@ -173,6 +173,14 @@ describe.each(ENTRIES)("Checkout from the %s", (entry) => {
     expect(screen.getAllByText("₦7,600").length).toBeGreaterThan(0); // milk only: 2 × ₦3,800
     expect(screen.queryByTestId("checkout")).not.toBeInTheDocument();
     expect(stored()).toEqual(["v-milk:2:380000", "v-oil:1:980000"]);
+    // N2: the marked line and the total's note are readable (shop-muted, 5.68:1 on the page, 5.94:1 on a card).
+    expect(screen.getByText("Qty 1")).toHaveClass("text-shop-muted");
+    if (entry !== "cart drawer") expect(screen.getByText("Unavailable items are not included.")).toHaveClass("text-shop-muted");
+    if (entry === "desktop cart") {
+      for (const struck of screen.getAllByText((_, el) => el?.tagName === "SPAN" && el.className.includes("line-through") && /Vegetable Oil|₦9,800/.test(el.textContent ?? ""))) {
+        expect(struck).toHaveClass("text-shop-muted");
+      }
+    }
   });
 
   it("with every line unavailable, only offers removal, then shows the empty cart (1.6)", async () => {
@@ -342,5 +350,21 @@ describe("the cart drawer's all-unavailable notice (D4)", () => {
     fireEvent.keyDown(checkoutButton(), { key: "Escape" });
 
     await waitFor(() => expect(drawer).toHaveAttribute("data-state", "closed"));
+  });
+});
+
+describe("focus returns to Checkout on the mobile cart page (D2, kept by N1)", () => {
+  it("first open goes into the notice, and Stay on cart brings focus back", async () => {
+    cartCheck = { lines: [available(milk), available(oil, { status: "variant_inactive" })] };
+    show("mobile cart page", [milk, oil]);
+    checkoutButton().focus();
+    fireEvent.click(document.activeElement!);
+    await waitFor(() => expect(document.activeElement).toHaveTextContent(/^Remove and continue to checkout$/));
+    await new Promise((r) => setTimeout(r, 300));
+    expect(document.activeElement).toHaveTextContent(/^Remove and continue to checkout$/);
+
+    fireEvent.click(screen.getByRole("button", { name: "Stay on cart" }));
+
+    await waitFor(() => expect(document.activeElement).toHaveTextContent(/^Checkout$/));
   });
 });

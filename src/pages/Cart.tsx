@@ -82,7 +82,7 @@ const Cart = () => {
                 </span>
               </div>
               {gate.markedCount > 0 && (
-                <p className="-mt-2 mb-3 text-right text-xs text-muted-foreground">Unavailable items are not included.</p>
+                <p className="-mt-2 mb-3 text-right text-xs text-shop-muted">Unavailable items are not included.</p>
               )}
 
               {sortedRenewals.length > 0 && (

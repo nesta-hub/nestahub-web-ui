@@ -1,4 +1,4 @@
-import type { RefObject } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 import { AlertCircle, CheckCircle2, Info, X } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Drawer, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
@@ -70,7 +70,7 @@ export function UnavailableList({ lines, compact = false }: { lines: NoticeLine[
           {!compact && <LineThumb image={line.image} alt={noticeName(line)} faded size="sm" />}
           <span className="min-w-0 flex-1">
             <span className="block truncate text-sm font-semibold text-foreground">{noticeName(line)}</span>
-            <span className="block text-xs text-muted-foreground">{[line.variantLabel, `Qty ${line.quantity}`].filter(Boolean).join(" · ")}</span>
+            <span className="block text-xs text-shop-muted">{[line.variantLabel, `Qty ${line.quantity}`].filter(Boolean).join(" · ")}</span>
           </span>
         </li>
       ))}
@@ -159,11 +159,23 @@ export function UnavailableNotice({ open, context, unavailable, all, priceChange
     if (!next && !all) onDismiss();
   };
 
+  // Whether the notice is open now, and whether it has been open since focus was last sent back.
+  const openNow = useRef(open);
+  openNow.current = open;
+  const shown = useRef(false);
+  useEffect(() => {
+    if (open) shown.current = true;
+  }, [open]);
+
   // The notice opens from code, not from a trigger, so the button that opened it (disabled while "Checking…")
-  // is not where Radix would return focus. Send it back there explicitly.
+  // is not where Radix would return focus. Send it back there explicitly, but only when the notice has really
+  // closed: Radix also calls this when an inner focus scope unmounts while the notice is opening (the mobile
+  // Drawer does, the first time it opens after "Placing your order…"), and then focus must stay in the notice.
   const onCloseAutoFocus = (e: Event) => {
     if (!returnFocusRef) return;
     e.preventDefault();
+    if (openNow.current || !shown.current) return;
+    shown.current = false;
     focusWhenReady(returnFocusRef);
   };
 

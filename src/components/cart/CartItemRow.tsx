@@ -61,7 +61,7 @@ export function CartItemRow({ item }: CartItemRowProps) {
 
       {/* Product Details */}
       <div className="flex-1 min-w-0">
-        <h4 className={cn("font-medium text-sm leading-tight truncate", unavailable ? "text-muted-foreground" : "text-foreground")}>
+        <h4 className={cn("font-medium text-sm leading-tight truncate", unavailable ? "text-shop-muted" : "text-foreground")}>
           {item.brand} {item.productName}
         </h4>
         {variantLabel && (
@@ -89,7 +89,7 @@ export function CartItemRow({ item }: CartItemRowProps) {
           <p className="flex flex-wrap items-baseline gap-x-1.5 text-sm font-semibold text-foreground">
             {unavailable ? (
               <span
-                className="text-muted-foreground line-through"
+                className="text-shop-muted line-through"
                 aria-label={`Was ${formatPrice(displayUnitPrice * item.quantity)}`}
               >
                 {formatPrice(displayUnitPrice * item.quantity)}
@@ -98,7 +98,7 @@ export function CartItemRow({ item }: CartItemRowProps) {
               <>
                 {formatPrice(displayUnitPrice * item.quantity)}
                 {priceChanged && (
-                  <span className="text-xs font-normal text-muted-foreground line-through">
+                  <span className="text-xs font-normal text-shop-muted line-through">
                     {formatPrice(priceChange.was * item.quantity)}
                   </span>
                 )}
@@ -107,7 +107,7 @@ export function CartItemRow({ item }: CartItemRowProps) {
           </p>
           <div className="flex items-center gap-2">
             {unavailable ? (
-              <span className="text-xs text-muted-foreground">Qty {item.quantity}</span>
+              <span className="text-xs text-shop-muted">Qty {item.quantity}</span>
             ) : (
               <QuantityControl size="sm" value={item.quantity} onChange={handleQuantityChange} />
             )}

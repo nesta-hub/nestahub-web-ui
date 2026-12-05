@@ -116,7 +116,7 @@ export function DesktopCartView({ onBack }: DesktopCartViewProps) {
                           key={`${item.productId}-${item.typeId}`}
                           className="flex justify-between text-sm"
                         >
-                          <span className={`truncate flex-1 mr-4 ${gone ? "text-muted-foreground/70 line-through" : "text-muted-foreground"}`}>
+                          <span className={`truncate flex-1 mr-4 ${gone ? "text-shop-muted line-through" : "text-muted-foreground"}`}>
                             {item.productName} × {item.quantity}
                             {item.isAutoRenew && (
                               <span className="ml-1 text-[10px] text-primary font-medium">
@@ -124,7 +124,7 @@ export function DesktopCartView({ onBack }: DesktopCartViewProps) {
                               </span>
                             )}
                           </span>
-                          <span className={`font-medium shrink-0 ${gone ? "text-muted-foreground/70 line-through" : "text-foreground"}`}>
+                          <span className={`font-medium shrink-0 ${gone ? "text-shop-muted line-through" : "text-foreground"}`}>
                             {formatPrice(lineTotal)}
                           </span>
                         </div>
@@ -152,7 +152,7 @@ export function DesktopCartView({ onBack }: DesktopCartViewProps) {
                     </span>
                   </div>
                   {gate.markedCount > 0 && (
-                    <p className="-mt-2 text-xs text-muted-foreground">Unavailable items are not included.</p>
+                    <p className="-mt-2 text-xs text-shop-muted">Unavailable items are not included.</p>
                   )}
                   {gate.phase === "dismissed" && gate.markedCount > 0 && (
                     <StillUnavailable count={gate.markedCount} onRemove={gate.removeUnavailable} />

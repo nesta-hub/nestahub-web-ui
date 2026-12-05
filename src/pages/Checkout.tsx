@@ -721,7 +721,7 @@ function ShopOrderSummary({ items }: { items: CartItem[] }) {
                 </div>
               )}
               <div className="flex-1 min-w-0">
-                <p className={cn("text-xs font-medium truncate", gone ? "text-muted-foreground" : "text-foreground")}>{item.productName}</p>
+                <p className={cn("text-xs font-medium truncate", gone ? "text-shop-muted" : "text-foreground")}>{item.productName}</p>
                 <p className="text-[11px] text-muted-foreground">
                   {item.typeName}
                   {item.sizeName ? ` · ${item.sizeName}` : ""} · Qty {item.quantity}
@@ -733,7 +733,7 @@ function ShopOrderSummary({ items }: { items: CartItem[] }) {
                   </span>
                 )}
               </div>
-              <p className={cn("text-xs font-semibold shrink-0", gone ? "text-muted-foreground line-through" : "text-foreground")}>
+              <p className={cn("text-xs font-semibold shrink-0", gone ? "text-shop-muted line-through" : "text-foreground")}>
                 {formatPrice(lineTotal)}
               </p>
             </div>

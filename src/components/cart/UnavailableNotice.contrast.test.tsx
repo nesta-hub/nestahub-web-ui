@@ -47,6 +47,13 @@ describe("measured contrast", () => {
     expect(contrast(token("shop-muted"), page)).toBeGreaterThanOrEqual(4.5);
   });
 
+  it.each([
+    ["page", page],
+    ["card", card],
+  ])("N2: marked lines, the notice's list sub-line and the total's note (shop-muted) on the %s", (_, base) => {
+    expect(contrast(token("shop-muted"), base)).toBeGreaterThanOrEqual(4.5);
+  });
+
   it("the secondary button on hover and press (foreground on secondary)", () => {
     expect(contrast(token("foreground"), token("secondary"))).toBeGreaterThanOrEqual(4.5);
   });
@@ -56,6 +63,8 @@ describe("measured contrast", () => {
     expect(contrast(token("primary"), over(token("destructive"), page, 0.05))).toBeLessThan(4.5);
     expect(contrast(token("muted-foreground"), page)).toBeLessThan(4.5);
     expect(contrast(token("accent-foreground"), token("secondary"))).toBeLessThan(4.5);
+    // N2: muted text on the page, and the desktop cart summary's muted/70.
+    expect(contrast(over(token("muted-foreground"), card, 0.7), card)).toBeLessThan(4.5);
   });
 });
 
@@ -67,6 +76,7 @@ describe("the components use those colours", () => {
     render(<UnavailableNotice open context="cart" unavailable={[oil]} all={false} onRemove={() => {}} onDismiss={() => {}} />);
 
     expect(screen.getByText(/currently unavailable, so it can't be ordered right now/)).toHaveClass("text-shop-muted");
+    expect(screen.getByText("3L · Qty 1")).toHaveClass("text-shop-muted");
     const stay = screen.getByRole("button", { name: "Stay on cart" });
     expect(stay).toHaveClass("hover:text-foreground", "active:text-foreground", "hover:bg-secondary");
     expect(stay).not.toHaveClass("hover:text-accent-foreground");
