@@ -151,7 +151,8 @@ export function SubscriptionsView({ onBack }: SubscriptionsViewProps) {
   // Fetch category products when changing product
   const { data: categoryProductsData } = useQuery({
     queryKey: ["products", "category", productChangeSub?.categoryId],
-    queryFn: () => api.getProducts({ category: productChangeSub!.categoryId, limit: 20 }),
+    // A to Z: the shop's default for a category is now most bought first.
+    queryFn: () => api.getProducts({ category: productChangeSub!.categoryId, limit: 20, sortBy: 'name' }),
     enabled: !!productChangeSub?.categoryId,
   });
 

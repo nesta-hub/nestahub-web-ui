@@ -11,8 +11,17 @@ interface CartItemRowProps {
   item: CartItem;
 }
 
+/**
+ * One cart line. After the Checkout check (NH-17) it can also be:
+ * - unavailable (1.5): faded, no quantity control, out of the total, and a "Currently unavailable" tag;
+ * - price updated (1.9): the current price with the old one struck through, and a "Price updated" tag.
+ * Both tags sit on their own last row, under the price and quantity.
+ */
 export function CartItemRow({ item }: CartItemRowProps) {
-  const { removeFromCart, updateQuantity } = useCart();
+  const { removeFromCart, updateQuantity, unavailableIds, priceChanges } = useCart();
+  const unavailable = unavailableIds.has(item.variantId);
+  const priceChange = unavailable ? undefined : priceChanges[item.variantId];
+  const priceChanged = !!priceChange && priceChange.was !== priceChange.now;
 
   const handleRemove = () => {
     removeFromCart(item.variantId);
@@ -36,23 +45,23 @@ export function CartItemRow({ item }: CartItemRowProps) {
     : item.unitPrice;
 
   return (
-    <div className="flex gap-3 py-3">
+    <div className="flex gap-3 py-3" data-unavailable={unavailable || undefined}>
       {/* Product Image */}
       <div className="w-14 h-14 rounded-lg bg-secondary/50 overflow-hidden flex-shrink-0">
         {item.image ? (
           <img
             src={CloudinaryPresets.cartItem(item.image)}
             alt={item.productName}
-            className="w-full h-full object-cover"
+            className={cn("w-full h-full object-cover", unavailable && "opacity-60 grayscale")}
           />
         ) : (
-          <div className="w-full h-full bg-gradient-to-br from-secondary/80 to-secondary/30" />
+          <div className={cn("w-full h-full bg-gradient-to-br from-secondary/80 to-secondary/30", unavailable && "opacity-60 grayscale")} />
         )}
       </div>
 
       {/* Product Details */}
       <div className="flex-1 min-w-0">
-        <h4 className="font-medium text-foreground text-sm leading-tight truncate">
+        <h4 className={cn("font-medium text-sm leading-tight truncate", unavailable ? "text-shop-muted" : "text-foreground")}>
           {item.brand} {item.productName}
         </h4>
         {variantLabel && (
@@ -77,11 +86,31 @@ export function CartItemRow({ item }: CartItemRowProps) {
 
         {/* Price, Quantity & Remove */}
         <div className="flex items-center justify-between mt-2">
-          <p className="text-sm font-semibold text-foreground">
-            {formatPrice(displayUnitPrice * item.quantity)}
+          <p className="flex flex-wrap items-baseline gap-x-1.5 text-sm font-semibold text-foreground">
+            {unavailable ? (
+              <span
+                className="text-shop-muted line-through"
+                aria-label={`Was ${formatPrice(displayUnitPrice * item.quantity)}`}
+              >
+                {formatPrice(displayUnitPrice * item.quantity)}
+              </span>
+            ) : (
+              <>
+                {formatPrice(displayUnitPrice * item.quantity)}
+                {priceChanged && (
+                  <span className="text-xs font-normal text-shop-muted line-through">
+                    {formatPrice(priceChange.was * item.quantity)}
+                  </span>
+                )}
+              </>
+            )}
           </p>
           <div className="flex items-center gap-2">
-            <QuantityControl size="sm" value={item.quantity} onChange={handleQuantityChange} />
+            {unavailable ? (
+              <span className="text-xs text-shop-muted">Qty {item.quantity}</span>
+            ) : (
+              <QuantityControl size="sm" value={item.quantity} onChange={handleQuantityChange} />
+            )}
             <button
               onClick={handleRemove}
               className={cn(
@@ -95,6 +124,21 @@ export function CartItemRow({ item }: CartItemRowProps) {
             </button>
           </div>
         </div>
+
+        {unavailable && (
+          <p className="mt-2">
+            <span className="inline-flex items-center rounded-full bg-destructive/10 px-2 py-0.5 text-[11px] font-semibold text-red-700">
+              Currently unavailable
+            </span>
+          </p>
+        )}
+        {priceChanged && (
+          <p className="mt-2">
+            <span className="inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900">
+              Price updated
+            </span>
+          </p>
+        )}
       </div>
     </div>
   );

@@ -1,4 +1,4 @@
-import { type ReactNode, useState, useRef, useEffect } from "react";
+import { type ReactNode, type Ref, useState, useRef, useEffect } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { metaPixel } from "@/lib/metaPixel";
 import { ArrowLeft, ShieldCheck, Clock, Package, Truck } from "lucide-react";
@@ -52,6 +52,20 @@ interface DesktopCheckoutViewProps {
   enableEmptyCartRedirect?: boolean;
   /** Offer to subscribe to what was just bought (shop orders only). */
   offerSubscription?: boolean;
+  /** Notes above the delivery card, given the total they may quote (NH-17: items removed, prices changed). */
+  banners?: (grandTotal: number) => ReactNode;
+  /** Shown above the button instead of the error text (NH-17: items still unavailable). */
+  placeNote?: ReactNode;
+  /** Return true when the error was handled (and shown) by the page, so no error text is shown. */
+  onOrderError?: (err: unknown) => boolean;
+  /** Return true to stop the order from being sent (the page shows why instead). */
+  onBeforeProceed?: () => boolean;
+  /** A dialog the page owns, rendered with the form so the details stay as they are. */
+  notice?: ReactNode;
+  /** The Proceed to Payment button, so the page's notice can return focus to it. */
+  proceedRef?: Ref<HTMLButtonElement>;
+  /** Keeps Proceed to Payment disabled (NH-17: every line unavailable). */
+  proceedDisabled?: boolean;
 }
 
 export function DesktopCheckoutView({
@@ -64,6 +78,13 @@ export function DesktopCheckoutView({
   enableResumeFlow,
   enableEmptyCartRedirect,
   offerSubscription,
+  banners,
+  placeNote,
+  onOrderError,
+  onBeforeProceed,
+  notice,
+  proceedRef,
+  proceedDisabled,
 }: DesktopCheckoutViewProps) {
   const navigate = useNavigate();
   const location = useLocation();
@@ -158,6 +179,7 @@ export function DesktopCheckoutView({
 
   const handleProceedToPayment = async () => {
     if (!session?.access_token) return;
+    if (onBeforeProceed?.()) return;
     metaPixel.customEvent('ProceedToPayment', { delivery_method: deliveryMethod, is_gift_bundle: returnToPath === '/gifting/bundles' });
     setIsSubmitting(true);
     setSubmitError(null);
@@ -182,6 +204,7 @@ export function DesktopCheckoutView({
       }
       onOrderCreated?.();
     } catch (err) {
+      if (onOrderError?.(err)) return;
       if (err instanceof DeliveryQuoteStaleError) {
         // What they were shown is no longer true: show what is, and let them choose again.
         delivery.applyStale(err);
@@ -343,6 +366,8 @@ export function DesktopCheckoutView({
         <div className="grid grid-cols-12 gap-8">
           {/* Left — checkout steps */}
           <div className="col-span-12 lg:col-span-7 space-y-6">
+            {banners?.(grandTotal)}
+
             {/* Delivery */}
             <div className="bg-card rounded-3xl border border-foreground/[0.06] shadow-sm overflow-hidden">
               <div className="px-6 py-5 border-b border-border">
@@ -456,14 +481,16 @@ export function DesktopCheckoutView({
                   <span className="font-bold text-lg text-foreground">{formatPrice(grandTotal)}</span>
                 </div>
 
-                {submitError && (
+                {placeNote}
+                {!placeNote && submitError && (
                   <p className="text-sm text-destructive text-center">{submitError}</p>
                 )}
 
                 <Button
+                  ref={proceedRef}
                   variant="shop"
                   className="w-full h-12 text-base font-semibold rounded-2xl"
-                  disabled={!canProceed || isSubmitting}
+                  disabled={!canProceed || isSubmitting || proceedDisabled}
                   onClick={handleProceedToPayment}
                 >
                   {isSubmitting
@@ -482,6 +509,7 @@ export function DesktopCheckoutView({
           </div>
         </div>
       </div>
+      {notice}
     </div>
   );
 }

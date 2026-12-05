@@ -4,13 +4,13 @@ import { formatPrice } from "@/data/catalogueData";
 export type Sort = "featured" | "low" | "high" | "az";
 
 export const SORTS: Array<{ value: Sort; label: string }> = [
-  { value: "featured", label: "Featured" },
+  { value: "featured", label: "Most popular" },
   { value: "low", label: "Price: low to high" },
   { value: "high", label: "Price: high to low" },
   { value: "az", label: "Name: A to Z" },
 ];
 
-/** Sort a copy of the list. "Featured" keeps the order the shop returns them in. */
+/** Sort a copy of the list. "Most popular" keeps the order the shop returns them in: most bought first. */
 export function sortProducts(products: ProductCard[], sort: Sort): ProductCard[] {
   const list = [...products];
   if (sort === "low") list.sort((a, b) => a.minPrice - b.minPrice);

@@ -1,87 +1,31 @@
-import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Layout } from "@/components/layout";
 import { Button } from "@/components/ui/button";
 import { useCart } from "@/contexts/CartContext";
-import { useAuth } from "@/contexts/AuthContext";
 import { CartItemRow } from "@/components/cart/CartItemRow";
 import { DesktopCartView } from "@/components/cart/DesktopCartView";
 import { ResumeOrderDrawer } from "@/components/cart/ResumeOrderDrawer";
-import { api, formatPrice } from "@/lib/api";
+import { CHECKOUT_BLOCKED_ID, CheckoutBlockedReason, StillUnavailable, UnavailableNotice } from "@/components/cart/UnavailableNotice";
+import { useCheckoutGate } from "@/hooks/useCheckoutGate";
+import { formatPrice } from "@/lib/api";
 import { futurePayments } from "@/lib/futurePayments";
 import { metaPixel } from "@/lib/metaPixel";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { ArrowLeft, ShoppingBag, RefreshCw, Loader2 } from "lucide-react";
+import { ArrowLeft, ShoppingBag, Loader2 } from "lucide-react";
 
 const Cart = () => {
   const navigate = useNavigate();
   const isMobile = useIsMobile();
   const { items, itemCount, totalAmount } = useCart();
-  const { user, session } = useAuth();
-  const [isChecking, setIsChecking] = useState(false);
-  const [showResumeDrawer, setShowResumeDrawer] = useState(false);
-  const [isCancelling, setIsCancelling] = useState(false);
-  const [pendingOrder, setPendingOrder] = useState<{ orderNumber: string; totalAmount: number; paymentOption: string | null } | null>(null);
+  const gate = useCheckoutGate({ pendingMatch: true });
 
-  const handleCheckout = async () => {
+  const handleCheckout = () => {
     metaPixel.initiateCheckout({
       num_items: items.reduce((sum, i) => sum + i.quantity, 0),
       value: totalAmount / 100,
       currency: 'NGN',
     });
-
-    if (!user || !session) {
-      navigate('/checkout');
-      return;
-    }
-
-    setIsChecking(true);
-
-    try {
-      const cartItems = items.map((i) => ({
-        variantId: i.variantId,
-        quantity: i.quantity,
-        isAutoRenew: i.isAutoRenew ?? false,
-        frequencyWeeks: i.isAutoRenew ? (i.frequencyWeeks ?? null) : null,
-      }));
-      const result = await api.checkPendingMatch(cartItems, session.access_token);
-
-      if (result.match) {
-        setPendingOrder({ orderNumber: result.orderNumber, totalAmount: result.totalAmount, paymentOption: result.paymentOption });
-        setShowResumeDrawer(true);
-      } else {
-        navigate('/checkout');
-      }
-    } catch (error) {
-      console.error('[Cart] Failed to check pending orders:', error);
-      navigate('/checkout');
-    } finally {
-      setIsChecking(false);
-    }
-  };
-
-  const handleResume = () => {
-    setShowResumeDrawer(false);
-    const isPayOnDelivery = pendingOrder!.paymentOption === 'pay-on-delivery';
-
-    if (isPayOnDelivery) {
-      // For pay-on-delivery: user wants to create a NEW duplicate order
-      // Navigate to checkout without resumeOrderNumber - creates new order
-      navigate('/checkout');
-    } else {
-      // For pay-now: resume payment for existing order
-      navigate('/checkout', {
-        state: { resumeOrderNumber: pendingOrder!.orderNumber, resumeAmount: pendingOrder!.totalAmount },
-      });
-    }
-  };
-
-  const handleCancelAndNew = async () => {
-    setIsCancelling(true);
-    await api.cancelOrder(pendingOrder!.orderNumber, session!.access_token);
-    setIsCancelling(false);
-    setShowResumeDrawer(false);
-    navigate('/checkout');
+    gate.start();
   };
 
   const sortedRenewals = futurePayments(items);
@@ -126,12 +70,20 @@ const Cart = () => {
 
             {/* Sticky Footer */}
             <div className="sticky bottom-0 bg-background border-t border-border px-4 py-4">
+              {gate.phase === 'dismissed' && gate.markedCount > 0 && (
+                <div className="mb-3">
+                  <StillUnavailable count={gate.markedCount} onRemove={gate.removeUnavailable} all={gate.allMarked} linkRef={gate.removeLinkRef} />
+                </div>
+              )}
               <div className="flex items-center justify-between mb-3">
                 <span className="text-muted-foreground">{sortedRenewals.length > 0 ? 'Total Today' : 'Total'}</span>
                 <span className="text-xl font-bold text-foreground">
                   {formatPrice(totalAmount)}
                 </span>
               </div>
+              {gate.markedCount > 0 && (
+                <p className="-mt-2 mb-3 text-right text-xs text-shop-muted">Unavailable items are not included.</p>
+              )}
 
               {sortedRenewals.length > 0 && (
                 <div className="bg-primary/5 rounded-lg p-3 mb-4">
@@ -152,18 +104,22 @@ const Cart = () => {
               <Button
                 variant="shop"
                 className="w-full h-12 rounded-xl text-base"
+                ref={gate.triggerRef}
                 onClick={handleCheckout}
-                disabled={isChecking}
+                disabled={gate.checking || gate.allMarked}
+                aria-busy={gate.checking}
+                aria-describedby={gate.allMarked ? CHECKOUT_BLOCKED_ID : undefined}
               >
-                {isChecking ? (
+                {gate.checking ? (
                   <>
-                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                    Checking...
+                    <Loader2 className="w-4 h-4 mr-2 animate-spin" aria-hidden="true" />
+                    Checking…
                   </>
                 ) : (
                   'Checkout'
                 )}
               </Button>
+              {gate.allMarked && <CheckoutBlockedReason className="mt-2" />}
             </div>
           </>
         ) : (
@@ -179,16 +135,26 @@ const Cart = () => {
           </div>
         )}
       </div>
-      {pendingOrder && (
+      <UnavailableNotice
+        open={gate.phase === 'notice'}
+        context="cart"
+        returnFocusRef={gate.focusTarget}
+        unavailable={gate.notice.unavailable}
+        all={gate.notice.all}
+        priceChanges={gate.notice.priceChanges}
+        onRemove={gate.removeAndContinue}
+        onDismiss={gate.dismiss}
+      />
+      {gate.resume.pendingOrder && (
         <ResumeOrderDrawer
-          open={showResumeDrawer}
-          onOpenChange={setShowResumeDrawer}
-          existingOrderNumber={pendingOrder.orderNumber}
-          existingTotalAmount={pendingOrder.totalAmount}
-          paymentOption={pendingOrder.paymentOption}
-          onResume={handleResume}
-          onCancelAndNew={handleCancelAndNew}
-          isCancelling={isCancelling}
+          open={gate.resume.open}
+          onOpenChange={gate.resume.setOpen}
+          existingOrderNumber={gate.resume.pendingOrder.orderNumber}
+          existingTotalAmount={gate.resume.pendingOrder.totalAmount}
+          paymentOption={gate.resume.pendingOrder.paymentOption}
+          onResume={gate.resume.onResume}
+          onCancelAndNew={gate.resume.onCancelAndNew}
+          isCancelling={gate.resume.isCancelling}
         />
       )}
     </Layout>

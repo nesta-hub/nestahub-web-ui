@@ -99,8 +99,13 @@ describe("the products", () => {
     expect(screen.getByText("from ₦1,500")).toBeInTheDocument(); // priced differently by variant
   });
 
-  it("keeps the order they come in under Featured", () => {
+  it("opens on \"Most popular\", which keeps the shop's order: most bought first", () => {
     show();
+
+    const select = screen.getByLabelText("Sort by") as HTMLSelectElement;
+    expect(select.value).toBe("featured");
+    expect(select.selectedOptions[0].textContent).toBe("Most popular");
+    expect(screen.queryByRole("option", { name: "Featured" })).toBeNull();
 
     expect(names().map((n) => n.replace(/Brand|₦.*|from.*/g, "").trim())).toEqual(["Zebra bib", "Apple cup", "Mango bowl"].map((n) => n));
   });
