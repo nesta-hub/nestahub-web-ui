@@ -7,14 +7,16 @@ import SubscriptionLink from "./SubscriptionLink";
 const auth = vi.hoisted(() => ({ value: { user: { id: "u1" } as unknown, loading: false } }));
 vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => auth.value }));
 
-const status = vi.hoisted(() => ({ value: "off" as "loading" | "on" | "off" }));
-vi.mock("@/hooks/useSubscribeEnabled", () => ({ useSubscribeStatus: () => status.value, useSubscribeEnabled: () => status.value === "on" }));
+const status = vi.hoisted(() => ({ value: "off" as "loading" | "on" | "off", plans: "off" as "loading" | "on" | "off" }));
+vi.mock("@/hooks/useSubscribeEnabled", () => ({ useSubscribeStatus: () => status.value, useSubscribeEnabled: () => status.value === "on", usePlansStatus: () => status.plans }));
 
-const token = vi.hoisted(() => ({ set: vi.fn(), clear: vi.fn() }));
+const token = vi.hoisted(() => ({ set: vi.fn(), clear: vi.fn(), setPlan: vi.fn(), clearPlan: vi.fn() }));
 vi.mock("@/lib/subscriptionBoxes", async (original) => ({
   ...(await original<typeof import("@/lib/subscriptionBoxes")>()),
   setBoxToken: token.set,
   clearBoxToken: token.clear,
+  setPlanToken: token.setPlan,
+  clearPlanToken: token.clearPlan,
 }));
 
 // The two experiences, and everything around them, are stood in for: this checks which one is chosen.
@@ -23,6 +25,8 @@ vi.mock("@/components/account/SubscriptionsView", () => ({ SubscriptionsView: ()
 vi.mock("@/components/account/DesktopSubscriptionsView", () => ({ DesktopSubscriptionsView: () => <p>the old subscriptions page (desktop)</p> }));
 vi.mock("@/components/subscription-tab/SubscriptionTab", () => ({ SubscriptionTab: ({ linkAction }: { linkAction?: string }) => <p>the new Subscription tab {linkAction ?? "signed-in"}</p> }));
 vi.mock("@/components/auth/SignInForm", () => ({ SignInForm: ({ title }: { title: string }) => <p>sign in: {title}</p> }));
+vi.mock("./PlanSetup", () => ({ PlanSetupPage: ({ token: t }: { token?: string }) => <p>the plan setup with {t}</p> }));
+vi.mock("./PlanCount", () => ({ PlanCountPage: ({ token: t }: { token: string }) => <p>the web count with {t}</p> }));
 
 const at = (path: string) =>
   render(
@@ -38,6 +42,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   auth.value = { user: { id: "u1" }, loading: false };
   status.value = "off";
+  status.plans = "off";
 });
 
 describe("/subscriptions", () => {
@@ -153,5 +158,49 @@ describe("a link from a message: /subscriptions/<action>/<token>", () => {
     at("/subscriptions/dance/the-token");
     expect(screen.queryByText(/the new Subscription tab dance/)).toBeNull();
     expect(screen.getByText("the new Subscription tab signed-in")).toBeInTheDocument();
+  });
+});
+
+/** Plan links (NH-55, plans contract §2.1): the token is kept as the plan token, never as a box token. */
+describe("a plan link: /subscriptions/start|restart|count|turn-on/<token>", () => {
+  it.each([
+    ["start", "the plan setup with the-token"],
+    ["restart", "the plan setup with the-token"],
+    ["count", "the web count with the-token"],
+    ["turn-on", "the new Subscription tab signed-in"],
+  ])("%s opens its page, with no sign-in, and keeps the token as the plan token", (action, page) => {
+    auth.value = { user: null, loading: false };
+    status.value = "on";
+    status.plans = "on";
+    at(`/subscriptions/${action}/the-token`);
+    expect(screen.getByText(page)).toBeInTheDocument();
+    expect(token.setPlan).toHaveBeenCalledWith("the-token");
+    expect(token.set).not.toHaveBeenCalled();
+  });
+
+  it("waits while plans are being found out", () => {
+    status.value = "on";
+    status.plans = "loading";
+    at("/subscriptions/start/the-token");
+    expect(screen.getByText("Loading…")).toBeInTheDocument();
+    expect(screen.queryByText(/the plan setup/)).toBeNull();
+  });
+
+  it("goes to the Subscriptions page while plans are off, and forgets the plan token", () => {
+    status.value = "on";
+    status.plans = "off";
+    at("/subscriptions/count/the-token");
+    expect(screen.getByText("the new Subscription tab signed-in")).toBeInTheDocument();
+    expect(token.clearPlan).toHaveBeenCalled();
+    expect(token.clear).not.toHaveBeenCalled();
+  });
+
+  it("today's box links are unchanged by plans being on", () => {
+    status.value = "on";
+    status.plans = "on";
+    at("/subscriptions/resume/the-token");
+    expect(screen.getByText("the new Subscription tab resume")).toBeInTheDocument();
+    expect(token.set).toHaveBeenCalledWith("the-token");
+    expect(token.setPlan).not.toHaveBeenCalled();
   });
 });
