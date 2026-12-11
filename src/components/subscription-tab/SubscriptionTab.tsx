@@ -16,6 +16,8 @@ import { ItemRow } from "./ItemRow";
 import { MakeChangesDrawer } from "./MakeChangesDrawer";
 import { NextOrderCard, SkippedCard, SkippedOrderCard } from "./NextOrderCard";
 import { OrderCarousel } from "./OrderCarousel";
+import { PlanHeaderLine, PlanItemCard, PlanStateCard, SubscribeToMoreLink, TrackingBanner } from "./PlanStateCard";
+import { isPlanItem } from "@/lib/plans";
 import { ResumeDrawer } from "./ResumeDrawer";
 
 /** Which link she came in by, when she came from a message. */
@@ -173,6 +175,11 @@ export function SubscriptionTab({ linkAction, onPayScreen }: { linkAction?: Link
   // Nothing is waiting after an order she skipped: it stays as the page's one card, showing the day the next one is due.
   const nothingAfterSkip = !boxes.some((b) => b.status !== "skipped");
   const empty = !data || (data.items.length === 0 && boxes.length === 0);
+  // Plans on (NH-55 P2): the plan's own card for a plan being set up (tracking, not finished) and for no plan at all.
+  // Every other plan state keeps today's tab until the next phase. Legacy items still show as today's rows.
+  const plan = data?.plan;
+  const planItems = (data?.items ?? []).filter(isPlanItem);
+  const planCard = !plan ? null : plan.screen === "empty" && empty ? "empty" : plan.screen === "unfinished" ? "unfinished" : plan.screen === "tracking" ? "tracking" : null;
 
   const orderCard = (box: Box) => (
     <NextOrderCard
@@ -200,7 +207,8 @@ export function SubscriptionTab({ linkAction, onPayScreen }: { linkAction?: Link
     <div className="mx-auto w-full max-w-xl pb-28 md:pb-16">
       {/* A page title like Gifting and Contact have: no header bar, no menu button, no cart. */}
       <div className="px-5 pb-2 pt-6">
-        <h1 className="font-display text-2xl font-bold leading-tight tracking-[-0.01em] text-foreground">{!isLoading && !error && empty ? "Subscriptions" : "Subscription"}</h1>
+        <h1 className="font-display text-2xl font-bold leading-tight tracking-[-0.01em] text-foreground">{!isLoading && !error && empty && planCard !== "unfinished" ? "Subscriptions" : "Subscription"}</h1>
+        {!isLoading && !error && plan?.buyerType && plan.screen !== "empty" && plan.screen !== "unfinished" && <PlanHeaderLine plan={plan} />}
       </div>
 
       <div className="px-5 pt-4">
@@ -213,10 +221,38 @@ export function SubscriptionTab({ linkAction, onPayScreen }: { linkAction?: Link
               Try again
             </button>
           </div>
+        ) : plan && planCard === "empty" ? (
+          <PlanStateCard variant="empty" plan={plan} />
+        ) : plan && planCard === "unfinished" && empty ? (
+          <PlanStateCard variant="unfinished" plan={plan} />
+        ) : plan && planCard === "tracking" ? (
+          <>
+            <TrackingBanner plan={plan} />
+            <PlanStateCard variant="tracking" plan={plan} items={planItems} />
+            <h3 className="mb-3 mt-[26px] text-[10.5px] font-semibold uppercase leading-[14px] tracking-[0.16em] text-[#6B5F55]">Subscribed items</h3>
+            <ul aria-label="Your plan items" className="m-0 flex list-none flex-col gap-3 p-0">
+              {planItems.map((i) => (
+                <PlanItemCard key={i.id} item={i} />
+              ))}
+              {itemsSoonestFirst
+                .filter((i) => !isPlanItem(i))
+                .map((i) => (
+                  <ItemRow key={i.id} item={i} onOpen={() => setItemId(i.id)} />
+                ))}
+              <li className="list-none">
+                <SubscribeToMoreLink />
+              </li>
+            </ul>
+          </>
         ) : empty ? (
           <EmptyTab />
         ) : (
           <>
+            {plan && planCard === "unfinished" && (
+              <div className="mb-4">
+                <PlanStateCard variant="unfinished" plan={plan} />
+              </div>
+            )}
             <div className="space-y-4">
               {boxes.length === 0 && <NothingDueCard nextDue={nextDueOverall} dueThen={dueThen} />}
               {nothingAfterSkip &&
