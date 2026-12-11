@@ -2,6 +2,8 @@ import type { ReactNode } from "react";
 import { CheckCircle, Clock, Mail, MessageCircle, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { PlanOfferOrderPlaced } from "@/components/plans/NeverRunOutCard";
+import type { PlanOfferState } from "@/hooks/usePlanOffer";
 
 interface SuccessStep {
   icon: LucideIcon;
@@ -20,6 +22,11 @@ interface DesktopCheckoutSuccessViewProps {
   deliverySummary?: string | null;
   /** Something to show under the message (the offer to subscribe, after a shop order). */
   afterContent?: ReactNode;
+  /**
+   * Plans on (NH-55): the "Never run out" offer for this order. Given (or still loading), the screen is variant A,
+   * the same as on a phone, with the plan card as its only action. Null or left out: the screen as it is today.
+   */
+  planOffer?: PlanOfferState;
 }
 
 const CARD_CLASS =
@@ -40,7 +47,11 @@ export function DesktopCheckoutSuccessView({
   steps = defaultSteps,
   deliverySummary,
   afterContent,
+  planOffer,
 }: DesktopCheckoutSuccessViewProps) {
+  if (planOffer) {
+    return <PlanOfferOrderPlaced overlay={false} orderId={orderId} deliverySummary={deliverySummary} message={message} offer={planOffer === "loading" ? null : planOffer} />;
+  }
   return (
     <div className="min-h-screen bg-[#FAF8F5]">
       {/* Top strip — no back action */}

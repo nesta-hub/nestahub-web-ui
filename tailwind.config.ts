@@ -107,6 +107,14 @@ export default {
         "22": "5.5rem",
       },
       keyframes: {
+        // The bell on the "Never run out" card rings once (NH-55).
+        wiggle: {
+          "0%, 100%": { transform: "rotate(0)" },
+          "20%": { transform: "rotate(14deg)" },
+          "40%": { transform: "rotate(-12deg)" },
+          "60%": { transform: "rotate(8deg)" },
+          "80%": { transform: "rotate(-4deg)" },
+        },
         // Indeterminate progress sweep for the payment-checking screen.
         "payment-progress": {
           "0%": { transform: "translateX(-100%)" },
@@ -150,6 +158,7 @@ export default {
         },
       },
       animation: {
+        wiggle: "wiggle 1.2s ease-in-out 1",
         "payment-progress": "payment-progress 1.4s ease-in-out infinite",
         "accordion-down": "accordion-down 0.2s ease-out",
         "accordion-up": "accordion-up 0.2s ease-out",

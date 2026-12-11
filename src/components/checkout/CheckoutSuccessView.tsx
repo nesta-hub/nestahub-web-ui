@@ -3,6 +3,8 @@ import { Check, CheckCircle } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { PlanOfferOrderPlaced } from "@/components/plans/NeverRunOutCard";
+import type { PlanOfferState } from "@/hooks/usePlanOffer";
 
 interface CheckoutSuccessViewProps {
   orderId: string;
@@ -14,6 +16,11 @@ interface CheckoutSuccessViewProps {
   afterContent?: ReactNode;
   /** The new Subscribe experience's look, with `afterContent` inside the same card as the message. Off: as before. */
   subscribeDesign?: boolean;
+  /**
+   * Plans on (NH-55): the "Never run out" offer for this order. Given (or still loading), the screen is variant A,
+   * with the plan card as its only action. Null or left out: the screen as it is today (variant B).
+   */
+  planOffer?: PlanOfferState;
 }
 
 function message(paidWithGiftCard: boolean | undefined, paymentOption: string | undefined): string {
@@ -22,8 +29,12 @@ function message(paidWithGiftCard: boolean | undefined, paymentOption: string | 
   return "We'll verify your payment and send a confirmation via Email. Please keep your phone handy!";
 }
 
-export function CheckoutSuccessView({ orderId, paidWithGiftCard, paymentOption, deliverySummary, afterContent, subscribeDesign }: CheckoutSuccessViewProps) {
+export function CheckoutSuccessView({ orderId, paidWithGiftCard, paymentOption, deliverySummary, afterContent, subscribeDesign, planOffer }: CheckoutSuccessViewProps) {
   const navigate = useNavigate();
+
+  if (planOffer) {
+    return <PlanOfferOrderPlaced orderId={orderId} deliverySummary={deliverySummary} message={message(paidWithGiftCard, paymentOption)} offer={planOffer === "loading" ? null : planOffer} />;
+  }
 
   const handleReturnShopping = () => {
     navigate("/catalogue");

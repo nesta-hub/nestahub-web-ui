@@ -21,7 +21,7 @@ vi.mock("@/contexts/AuthContext", () => ({
   }),
 }));
 vi.mock("@/components/layout", () => ({ Layout: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
-vi.mock("@/hooks/useSubscribeEnabled", () => ({ useSubscribeEnabled: () => false }));
+vi.mock("@/hooks/useSubscribeEnabled", () => ({ useSubscribeEnabled: () => false, usePlansEnabled: () => false, usePlansStatus: () => "off" }));
 vi.mock("@/hooks/useGifting", () => ({ useGiftBundle: () => ({ data: undefined }), usePackagingOptions: () => ({ data: [] }) }));
 vi.mock("@/hooks/useOrderConfirmationPoll", () => ({ useOrderConfirmationPoll: () => ({ state: "idle", status: null }) }));
 vi.mock("@/hooks/useDeliveryOptions", () => ({

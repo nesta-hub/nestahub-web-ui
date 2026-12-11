@@ -21,6 +21,8 @@ import { SignInForm } from "@/components/auth/SignInForm";
 import { DesktopCheckoutPaymentView } from "./DesktopCheckoutPaymentView";
 import { DesktopCheckoutSuccessView } from "./DesktopCheckoutSuccessView";
 import { SubscribeOffer } from "@/components/subscribe-offer/SubscribeOffer";
+import { usePlansEnabled } from "@/hooks/useSubscribeEnabled";
+import { usePlanOffer } from "@/hooks/usePlanOffer";
 import {
   PaymentCheckingView,
   PaymentOutcomeView,
@@ -221,6 +223,11 @@ export function DesktopCheckoutView({
     session?.access_token,
   );
 
+  // Plans on (NH-55): the order-placed screen asks whether to carry the "Never run out" card, once the order is placed
+  // and any payment check is over. Plans off: the screen and its Subscribe offer are exactly as before.
+  const plansOn = usePlansEnabled();
+  const planOffer = usePlanOffer(orderNumber, showSuccess && !!offerSubscription && !(awaitingConfirmation && pollState === "waiting"));
+
   const handlePaymentConfirmedInternal = () => {
     setShowPayment(false);
     setAwaitingConfirmation(true);
@@ -286,7 +293,8 @@ export function DesktopCheckoutView({
         giftCards={[]}
         onAction={handleOutcomeAction}
         variant="desktop"
-        afterContent={offerSubscription ? <SubscribeOffer orderNumber={orderNumber} /> : null}
+        afterContent={offerSubscription && !plansOn ? <SubscribeOffer orderNumber={orderNumber} /> : null}
+        planOffer={planOffer}
       />
     );
   }
@@ -318,7 +326,8 @@ export function DesktopCheckoutView({
         onReturnToShop={() => navigate(returnToPath)}
         steps={resolvedSteps}
         deliverySummary={deliverySummary}
-        afterContent={offerSubscription ? <SubscribeOffer orderNumber={orderNumber} /> : null}
+        afterContent={offerSubscription && !plansOn ? <SubscribeOffer orderNumber={orderNumber} /> : null}
+        planOffer={planOffer}
       />
     );
   }

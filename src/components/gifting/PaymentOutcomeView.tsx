@@ -4,6 +4,8 @@ import { Button } from "@/components/ui/button";
 import { GiftLinkShare } from "@/components/gifting/GiftLinkShare";
 import type { OutcomeCopy, CtaAction } from "@/lib/giftOutcomeCopy";
 import type { OrderStatusGiftCard } from "@/lib/api";
+import { PlanOfferOrderPlaced } from "@/components/plans/NeverRunOutCard";
+import type { PlanOfferState } from "@/hooks/usePlanOffer";
 
 export interface WhatsAppPreviewProps {
   recipientName: string;
@@ -159,6 +161,13 @@ interface PaymentOutcomeViewProps {
    * the order ID and delivery under the heading and `afterContent` inside the same card as the message. Off: as before.
    */
   subscribeDesign?: { orderId: string; deliverySummary?: string | null };
+  /** The order this screen is about (a shop order paid by transfer). */
+  orderNumber?: string;
+  /**
+   * Plans on (NH-55): the "Never run out" offer for this shop order. Given (or still loading), the screen is the
+   * order-placed screen's variant A, with the plan card as its only action. Null or left out: as before.
+   */
+  planOffer?: PlanOfferState;
 }
 
 /** The Subscribe design's version of this screen, for a shop order paid by transfer. Same words and buttons as the usual one. */
@@ -244,7 +253,22 @@ export function PaymentOutcomeView({
   whatsAppPreviewProps,
   afterContent,
   subscribeDesign,
+  orderNumber,
+  planOffer,
 }: PaymentOutcomeViewProps) {
+  const planOrderId = subscribeDesign?.orderId ?? orderNumber;
+  if (planOffer && planOrderId) {
+    return (
+      <PlanOfferOrderPlaced
+        overlay={variant === "mobile"}
+        orderId={planOrderId}
+        heading={copy.heading}
+        deliverySummary={subscribeDesign?.deliverySummary}
+        message={[copy.bodyLead, `${copy.body}${copy.bodyHighlight ?? ""}${copy.bodyAfter ?? ""}`].filter(Boolean).join(" ")}
+        offer={planOffer === "loading" ? null : planOffer}
+      />
+    );
+  }
   if (subscribeDesign && variant === "mobile") {
     return <SubscribeDesignOutcome copy={copy} onAction={onAction} afterContent={afterContent} {...subscribeDesign} />;
   }

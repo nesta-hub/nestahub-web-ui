@@ -4,7 +4,8 @@ import { ArrowLeft, Package, RefreshCw, Loader2 } from "lucide-react";
 import { Layout } from "@/components/layout";
 import { Button } from "@/components/ui/button";
 import { useCart } from "@/contexts/CartContext";
-import { useSubscribeEnabled } from "@/hooks/useSubscribeEnabled";
+import { usePlansEnabled, useSubscribeEnabled } from "@/hooks/useSubscribeEnabled";
+import { usePlanOffer } from "@/hooks/usePlanOffer";
 import { toOrderItem } from "@/lib/orderItemPayload";
 import { SubscribeOffer } from "@/components/subscribe-offer/SubscribeOffer";
 import { futurePayments } from "@/lib/futurePayments";
@@ -175,6 +176,11 @@ const Checkout = () => {
     awaitingConfirmation ? orderNumber : null,
     session?.access_token,
   );
+
+  // Plans on (NH-55): the order-placed screen asks whether to carry the "Never run out" card, once the order is placed
+  // and any payment check is over. Plans off: the screen and its Subscribe offer are exactly as before.
+  const plansOn = usePlansEnabled();
+  const planOffer = usePlanOffer(orderNumber, showSuccess && orderType === 'shop' && !(awaitingConfirmation && pollState === "waiting"));
 
   const deliveryFee = deliveryMethod === 'address' ? (delivery.selected?.feeKobo ?? 0) : 0;
   const productsTotal = isGiftBundle ? giftBundleProductsTotal : totalAmount;
@@ -454,7 +460,8 @@ const Checkout = () => {
         giftCards={[]}
         onAction={handleAction}
         subscribeDesign={subscribeOn && orderType === 'shop' ? { orderId: orderNumber, deliverySummary } : undefined}
-        afterContent={orderType === 'shop' && orderNumber ? <SubscribeOffer orderNumber={orderNumber} embedded={subscribeOn} /> : null}
+        afterContent={orderType === 'shop' && orderNumber && !plansOn ? <SubscribeOffer orderNumber={orderNumber} embedded={subscribeOn} /> : null}
+        planOffer={planOffer}
       />
     );
   }
@@ -468,7 +475,8 @@ const Checkout = () => {
         paymentOption={paymentOption ?? undefined}
         deliverySummary={deliverySummary}
         subscribeDesign={subscribeOn && orderType === 'shop'}
-        afterContent={orderType === 'shop' ? <SubscribeOffer orderNumber={orderNumber} embedded={subscribeOn} /> : null}
+        afterContent={orderType === 'shop' && !plansOn ? <SubscribeOffer orderNumber={orderNumber} embedded={subscribeOn} /> : null}
+        planOffer={planOffer}
       />
     );
   }
