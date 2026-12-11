@@ -5,7 +5,7 @@ import { SignInForm } from "@/components/auth/SignInForm";
 import { CheckoutPaymentView } from "@/components/checkout/CheckoutPaymentView";
 import { useAuth } from "@/contexts/AuthContext";
 import { usePendingExtras } from "@/contexts/PendingExtrasContext";
-import { useSubscriptionTab } from "@/hooks/useSubscriptionTab";
+import { PAY_BY_PASSED_MESSAGE, useSubscriptionTab } from "@/hooks/useSubscriptionTab";
 import { storeClaimToken } from "@/lib/api";
 import { BOX_CODES, BoxApiError, formatDay, subscriptionBoxesApi, type Box, type PayResult } from "@/lib/subscriptionBoxes";
 import { AddItemButton } from "./AddItemButton";
@@ -99,6 +99,7 @@ export function SubscriptionTab({ linkAction, onPayScreen }: { linkAction?: Link
       }
       const err = result.error;
       if (err instanceof BoxApiError && err.code === BOX_CODES.totalChanged) toast.error("The price has changed. Please check the new total, then tap Pay now.");
+      else if (err instanceof BoxApiError && err.code === BOX_CODES.payByPassed) toast.error(PAY_BY_PASSED_MESSAGE);
       else if (err instanceof BoxApiError && err.code === BOX_CODES.needsDelivery) setChanges({ boxId: box.id, startOn: "location" });
       else if (err instanceof BoxApiError && err.code === BOX_CODES.deliveryChanged) {
         toast.error(err.message);
@@ -184,6 +185,7 @@ export function SubscriptionTab({ linkAction, onPayScreen }: { linkAction?: Link
       onAddExtras={() => addExtras(box)}
       onChangeLocation={() => setChanges({ boxId: box.id, startOn: "location" })}
       onRemoveExtra={(lineId) => void run(() => subscriptionBoxesApi.removeExtra(accessToken, box.id, lineId))}
+      confirmPollStopped={tab.confirmPollStopped}
     />
   );
 

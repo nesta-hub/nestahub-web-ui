@@ -1,8 +1,9 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { BOX_CODES, BoxApiError, type Box, type MyBoxes, type SubscribedItem } from "@/lib/subscriptionBoxes";
+import { CONFIRM_POLL_LIMIT_MS, CONFIRM_POLL_MS } from "@/hooks/useSubscriptionTab";
 import { SubscriptionTab } from "./SubscriptionTab";
 
 // ---- what the tab talks to ------------------------------------------------------------------
@@ -390,6 +391,33 @@ describe("Pay now", () => {
     show();
     expect(await screen.findByText(/We are confirming it/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Pay now|Continue to pay|Make changes|Skip/ })).toBeNull();
+  });
+
+  // NH-55 P0: the tab checks back every 10 seconds while we confirm, but not for ever.
+  it("after 10 minutes of checking, stops and says we will confirm it, leaving a refresh to her", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      api.mine.mockResolvedValue(tab({ boxes: [box({ editable: false, canPay: false, order: { orderNumber: "NSTABC123", status: "payment_made" } })] }));
+      show();
+      expect(await screen.findByText(/We are confirming it/)).toBeInTheDocument();
+      await act(() => vi.advanceTimersByTimeAsync(CONFIRM_POLL_LIMIT_MS));
+      expect(await screen.findByText(/We will confirm it shortly. You can refresh this page later to see it./)).toBeInTheDocument();
+      expect(screen.getByRole("status")).toHaveTextContent("Payment made.");
+      const asked = api.mine.mock.calls.length;
+      await act(() => vi.advanceTimersByTimeAsync(10 * CONFIRM_POLL_MS));
+      expect(api.mine).toHaveBeenCalledTimes(asked);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // NH-55 P0: the API refuses Pay now once the pay-by time has passed.
+  it("says plainly when the time to pay has passed, and does not open the pay screen", async () => {
+    api.pay.mockRejectedValue(new BoxApiError("Pay-by has passed", 409, BOX_CODES.payByPassed));
+    show();
+    fireEvent.click(await screen.findByRole("button", { name: /Pay now/ }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("The time to pay for this order has passed. We will send you a new reminder."));
+    expect(screen.queryByText(/pay screen/)).toBeNull();
   });
 
   it("shows a paid order as paid", async () => {

@@ -18,6 +18,8 @@ interface Props {
   onChangeLocation: () => void;
   /** Take a one-time extra out of this order. */
   onRemoveExtra?: (lineId: string) => void;
+  /** The tab has stopped checking for the payment she made (it checks for 10 minutes): leave a refresh to her. */
+  confirmPollStopped?: boolean;
 }
 
 const chip = "inline-block rounded-full bg-white/70 px-[9px] py-[3px] text-[9.5px] font-bold leading-3 tracking-[0.14em] text-[#46564A]";
@@ -130,7 +132,7 @@ function CardTop({
  * One order she can pay: the day, where it goes, what is in it, what it costs, and what she
  * can do. Once she has said she paid, or it is paid, the buttons give way to a plain status.
  */
-export function NextOrderCard({ box, first, busy, onPay, onMakeChanges, onSkip, onAddExtras, onChangeLocation, onRemoveExtra }: Props) {
+export function NextOrderCard({ box, first, busy, onPay, onMakeChanges, onSkip, onAddExtras, onChangeLocation, onRemoveExtra, confirmPollStopped }: Props) {
   const confirming = box.order?.status === "payment_made";
   const paid = box.status === "paid" || box.status === "delivered";
   const fee = box.deliveryFeeKobo;
@@ -170,7 +172,8 @@ export function NextOrderCard({ box, first, busy, onPay, onMakeChanges, onSkip, 
 
         {confirming && (
           <p role="status" className="mt-4 rounded-[18px] bg-white/[0.72] px-4 py-3 text-[13px] leading-[18px] text-[#34443A]">
-            <b className="font-semibold text-shop-ink">Payment made.</b> We are confirming it. This usually takes a few minutes.
+            <b className="font-semibold text-shop-ink">Payment made.</b>{" "}
+            {confirmPollStopped ? "We will confirm it shortly. You can refresh this page later to see it." : "We are confirming it. This usually takes a few minutes."}
           </p>
         )}
         {paid && (
