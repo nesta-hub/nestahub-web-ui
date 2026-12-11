@@ -5,6 +5,7 @@ import { formatPrice, getPickupStations } from "@/lib/api";
 import { CheckoutAddressSection } from "@/components/checkout/CheckoutAddressSection";
 import { brandedName, formatDay, type Box, type DeliveryOptions, type LocationInput } from "@/lib/subscriptionBoxes";
 import { cn } from "@/lib/utils";
+import { FOCUS_RING, TALL_TARGET } from "./a11y";
 import { BigButton, BottomSheet, MenuRow } from "./BottomSheet";
 import { Thumb } from "./Thumb";
 import { METHOD_LABEL, availableMethods, chosenMethod, instantIsForThisOrderOnly, nothingDeliversThere, type Method } from "./deliveryMethods";
@@ -72,7 +73,7 @@ interface Props {
 
 // The design's pills and radios: the picked one in the light brown #A08B76, as in the Change size panel.
 const pill = (on: boolean) =>
-  cn("h-10 whitespace-nowrap rounded-[20px] border px-4 text-[14px] font-medium", on ? "border-[#A08B76] bg-[#A08B76]/10 text-[#A08B76]" : "border-[#E5E0DC] text-shop-ink");
+  cn("h-10 whitespace-nowrap rounded-[20px] border px-4 text-[14px] font-medium", TALL_TARGET, FOCUS_RING, on ? "border-[#A08B76] bg-[#A08B76]/10 text-[#A08B76]" : "border-[#E5E0DC] text-shop-ink");
 
 function Radio({ on }: { on: boolean }) {
   return (

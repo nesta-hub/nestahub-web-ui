@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from "@/components/ui/drawer";
+import { FOCUS_RING } from "./a11y";
 
 interface Props {
   open: boolean;
@@ -61,7 +62,7 @@ export function BigButton({
       type="button"
       onClick={onClick}
       disabled={disabled || busy}
-      className={`flex w-full items-center justify-center text-[15px] font-bold text-shop-cream disabled:opacity-50 ${tone === "danger" ? "h-[52px] rounded-[26px] bg-[#9A4A3A]" : "h-14 rounded-[28px] bg-shop-cta hover:bg-shop-cta-hover"}`}
+      className={`flex w-full items-center justify-center text-[15px] font-bold text-shop-cream disabled:opacity-50 ${FOCUS_RING} ${tone === "danger" ? "h-[52px] rounded-[26px] bg-[#9A4A3A]" : "h-14 rounded-[28px] bg-shop-cta hover:bg-shop-cta-hover"}`}
     >
       {busy ? "One moment…" : children}
     </button>
@@ -71,7 +72,7 @@ export function BigButton({
 /** A quiet text button under a big one: "Never mind". */
 export function TextButton({ children, onClick }: { children: ReactNode; onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} className="mt-0.5 flex h-12 w-full items-center justify-center text-[14px] font-semibold text-shop-brown">
+    <button type="button" onClick={onClick} className={`mt-0.5 flex h-12 w-full items-center justify-center rounded-full text-[14px] font-semibold text-shop-brown ${FOCUS_RING}`}>
       {children}
     </button>
   );
@@ -98,7 +99,7 @@ export function MenuRow({
     <button
       type="button"
       onClick={onClick}
-      className={`flex w-full items-center gap-3 border-b border-[#EEE8E1] text-left ${sub ? "min-h-[60px] py-2.5" : "h-[60px]"} ${danger ? "text-[#9A4A3A]" : "text-shop-ink"}`}
+      className={`flex w-full items-center gap-3 border-b border-[#EEE8E1] text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-shop-ink ${sub ? "min-h-[60px] py-2.5" : "h-[60px]"} ${danger ? "text-[#9A4A3A]" : "text-shop-ink"}`}
     >
       <span aria-hidden="true" className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#EFEAE4] ${danger ? "" : "text-shop-brown"}`}>
         {icon}

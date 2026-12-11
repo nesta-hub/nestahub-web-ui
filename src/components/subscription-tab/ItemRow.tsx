@@ -2,6 +2,7 @@ import { ChevronRight } from "lucide-react";
 import { brandedName, formatDay, type SubscribedItem } from "@/lib/subscriptionBoxes";
 import { problemText } from "./problemText";
 import { Thumb } from "./Thumb";
+import { FOCUS_RING } from "./a11y";
 import { shortFrequency } from "@/lib/renewalFrequency";
 
 /** One subscribed item: picture, name, what it is, how often, and when it is next due. */
@@ -14,7 +15,7 @@ export function ItemRow({ item, onOpen }: { item: SubscribedItem; onOpen: () => 
         type="button"
         aria-label={`Manage ${name}`}
         onClick={onOpen}
-        className="flex w-full items-center gap-3.5 rounded-3xl py-3.5 pl-3.5 pr-3 text-left"
+        className={`flex w-full items-center gap-3.5 rounded-3xl py-3.5 pl-3.5 pr-3 text-left ${FOCUS_RING}`}
       >
         <span className="h-14 w-14 shrink-0 overflow-hidden rounded-[18px] bg-[#EFEAE4]">
           <Thumb src={item.imageUrl} />

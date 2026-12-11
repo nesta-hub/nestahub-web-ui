@@ -6,6 +6,7 @@ import { BOX_CODES, BoxApiError, subscriptionBoxesApi, type Box } from "@/lib/su
 import { usePendingExtras } from "@/contexts/PendingExtrasContext";
 import { BigButton, BottomSheet } from "@/components/subscription-tab/BottomSheet";
 import { Thumb } from "@/components/subscription-tab/Thumb";
+import { FOCUS_RING, TALL_TARGET } from "@/components/subscription-tab/a11y";
 import { useBackToTab } from "./useBackToTab";
 
 /** The most of one thing an order can hold as extras (the API's limit). */
@@ -134,7 +135,7 @@ export function ConfirmExtrasSheet({ box, accessToken, open, onClose }: Props) {
                 aria-label={`Remove ${pick.productName}`}
                 disabled={busy}
                 onClick={() => remove(pick.variantId)}
-                className="flex h-10 shrink-0 items-center rounded-[20px] border-[1.5px] border-shop-brown bg-transparent px-4 text-[13px] font-semibold text-shop-brown disabled:opacity-40"
+                className={`flex h-10 shrink-0 items-center rounded-[20px] border-[1.5px] border-shop-brown bg-transparent px-4 text-[13px] font-semibold text-shop-brown disabled:opacity-40 ${TALL_TARGET} ${FOCUS_RING}`}
               >
                 Remove
               </button>

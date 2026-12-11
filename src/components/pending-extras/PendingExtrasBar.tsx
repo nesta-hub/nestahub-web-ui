@@ -5,6 +5,7 @@ import { usePendingExtras } from "@/contexts/PendingExtrasContext";
 import { useShoppingForExtras } from "@/hooks/useShoppingForExtras";
 import { useSubscriptionTab } from "@/hooks/useSubscriptionTab";
 import { formatPrice } from "@/lib/api";
+import { FOCUS_RING } from "@/components/subscription-tab/a11y";
 import { describePlace, formatDay } from "@/lib/subscriptionBoxes";
 import { ConfirmExtrasSheet } from "./ConfirmExtrasSheet";
 import { useBackToTab } from "./useBackToTab";
@@ -100,7 +101,7 @@ function ActiveBar({ boxId }: { boxId: string }) {
             type="button"
             aria-label="Close and go back to your order"
             onClick={close}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white text-shop-ink"
+            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white text-shop-ink ${FOCUS_RING}`}
           >
             <X className="h-4 w-4" strokeWidth={2.2} aria-hidden="true" />
           </button>
@@ -118,7 +119,7 @@ function ActiveBar({ boxId }: { boxId: string }) {
             type="button"
             disabled={!box}
             onClick={() => setReviewing(true)}
-            className="flex h-14 w-full items-center justify-between rounded-[28px] bg-shop-cta pl-6 pr-2 text-[15px] font-bold text-shop-cream hover:bg-shop-cta-hover disabled:opacity-50"
+            className={`flex h-14 w-full items-center justify-between rounded-[28px] bg-shop-cta pl-6 pr-2 text-[15px] font-bold text-shop-cream hover:bg-shop-cta-hover disabled:opacity-50 ${FOCUS_RING}`}
           >
             <span>Proceed</span>
             <span className="flex items-center gap-2.5">

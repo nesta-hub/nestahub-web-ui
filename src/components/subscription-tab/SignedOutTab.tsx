@@ -1,5 +1,6 @@
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { SignInForm } from "@/components/auth/SignInForm";
+import { FOCUS_RING } from "./a11y";
 import { SubscribeIntroCard } from "./EmptyTab";
 
 /**
@@ -15,7 +16,7 @@ export function SignedOutTab({ signingIn, onLogin, onBack }: { signingIn: boolea
             type="button"
             aria-label="Back"
             onClick={onBack}
-            className="flex h-11 w-11 items-center justify-center rounded-full bg-white text-shop-ink shadow-[0_8px_18px_-10px_rgba(51,38,28,0.35),0_1px_4px_rgba(51,38,28,0.06)]"
+            className={`flex h-11 w-11 items-center justify-center rounded-full bg-white text-shop-ink shadow-[0_8px_18px_-10px_rgba(51,38,28,0.35),0_1px_4px_rgba(51,38,28,0.06)] ${FOCUS_RING}`}
           >
             <ArrowLeft className="h-5 w-5" strokeWidth={1.8} aria-hidden="true" />
           </button>
@@ -41,7 +42,7 @@ export function SignedOutTab({ signingIn, onLogin, onBack }: { signingIn: boolea
             <button
               type="button"
               onClick={onLogin}
-              className="flex h-14 w-full items-center justify-between rounded-[28px] bg-white pl-6 pr-2 text-[15px] font-bold text-shop-brown shadow-[0_6px_16px_-10px_rgba(51,38,28,0.45)]"
+              className={`flex h-14 w-full items-center justify-between rounded-[28px] bg-white pl-6 pr-2 text-[15px] font-bold text-shop-brown shadow-[0_6px_16px_-10px_rgba(51,38,28,0.45)] ${FOCUS_RING}`}
             >
               <span>Log in to get started</span>
               <span aria-hidden="true" className="flex h-10 w-10 items-center justify-center rounded-full bg-shop-brown text-shop-cream">

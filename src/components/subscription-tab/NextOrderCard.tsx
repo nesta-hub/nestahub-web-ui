@@ -2,6 +2,7 @@ import { ArrowRight, Check, MapPin, Minus } from "lucide-react";
 import { formatPrice } from "@/lib/api";
 import { brandedName, describePlace, formatDay, type Box } from "@/lib/subscriptionBoxes";
 import { cn } from "@/lib/utils";
+import { FOCUS_RING, TALL_TARGET } from "./a11y";
 import { METHOD_LABEL } from "./deliveryMethods";
 import { Thumb } from "./Thumb";
 
@@ -24,8 +25,10 @@ interface Props {
 
 const chip = "inline-block rounded-full bg-white/70 px-[9px] py-[3px] text-[9.5px] font-bold leading-3 tracking-[0.14em] text-[#46564A]";
 /** The four buttons under the total: two by two, each 48px tall. */
-const option =
-  "flex h-12 items-center justify-center gap-2 whitespace-nowrap rounded-3xl bg-white/[0.72] px-2.5 text-[14px] font-semibold leading-[18px] text-shop-ink disabled:opacity-50";
+const option = cn(
+  "flex h-12 items-center justify-center gap-2 whitespace-nowrap rounded-3xl bg-white/[0.72] px-2.5 text-[14px] font-semibold leading-[18px] text-shop-ink disabled:opacity-50",
+  FOCUS_RING,
+);
 
 /** The pictures of what is in the box, overlapping. */
 function Pictures({ box }: { box: Box }) {
@@ -66,7 +69,7 @@ function Lines({ box, busy, onRemoveExtra }: { box: Box; busy?: boolean; onRemov
                 aria-label={`Remove ${l.productName} (extra)`}
                 disabled={busy}
                 onClick={() => onRemoveExtra(l.id)}
-                className="-my-1.5 -mr-1.5 flex h-8 w-8 shrink-0 items-center justify-center disabled:opacity-40"
+                className={cn("-my-3 -mr-3 flex h-11 w-11 shrink-0 items-center justify-center rounded-full disabled:opacity-40", FOCUS_RING)}
               >
                 <span aria-hidden="true" className="flex h-5 w-5 items-center justify-center rounded-full bg-[#D14343] text-white">
                   <Minus className="h-3 w-3" strokeWidth={3} />
@@ -113,7 +116,12 @@ function CardTop({
       <span className={chip}>{chipText}</span>
       <h2 className="mt-2 text-[32px] font-bold leading-[38px] tracking-[-0.025em] text-shop-ink">{date}</h2>
 
-      <button type="button" onClick={onChangeLocation} disabled={!box.editable} className="mt-1.5 flex items-start gap-1.5 text-left text-[14px] leading-5 text-[#34443A] disabled:cursor-default">
+      <button
+        type="button"
+        onClick={onChangeLocation}
+        disabled={!box.editable}
+        className={cn("mt-1.5 flex items-start gap-1.5 rounded-md text-left text-[14px] leading-5 text-[#34443A] disabled:cursor-default", TALL_TARGET, FOCUS_RING)}
+      >
         <MapPin className="mt-[3px] h-3.5 w-3.5 shrink-0" aria-hidden="true" />
         <span className={cn("line-clamp-2 min-w-0", box.needsDelivery && "font-semibold underline underline-offset-2")}>
           <Place box={box} />
@@ -149,7 +157,7 @@ export function NextOrderCard({ box, first, busy, onPay, onMakeChanges, onSkip, 
         {box.needsDelivery ? (
           <div className="mt-3.5">
             <p className="text-[13px] leading-[18px] text-[#34443A]">Tell us where to deliver, then you can pay.</p>
-            <button type="button" onClick={onChangeLocation} className="mt-3 flex h-14 w-full items-center justify-center rounded-[28px] bg-shop-cta hover:bg-shop-cta-hover text-[15px] font-bold text-shop-cream">
+            <button type="button" onClick={onChangeLocation} className={cn("mt-3 flex h-14 w-full items-center justify-center rounded-[28px] bg-shop-cta hover:bg-shop-cta-hover text-[15px] font-bold text-shop-cream", FOCUS_RING)}>
               Add a delivery address
             </button>
           </div>
@@ -193,7 +201,7 @@ export function NextOrderCard({ box, first, busy, onPay, onMakeChanges, onSkip, 
               type="button"
               onClick={onPay}
               disabled={busy || !box.canPay}
-              className="flex h-12 items-center justify-center gap-2 whitespace-nowrap rounded-3xl bg-shop-ink px-2.5 text-[14px] font-bold leading-[18px] text-shop-cream disabled:opacity-60"
+              className={cn("flex h-12 items-center justify-center gap-2 whitespace-nowrap rounded-3xl bg-shop-ink px-2.5 text-[14px] font-bold leading-[18px] text-shop-cream disabled:opacity-60", FOCUS_RING)}
             >
               <span>{box.order ? "Continue to pay" : "Pay now"}</span>
               {!box.order && <ArrowRight className="h-4 w-4" strokeWidth={2.4} aria-hidden="true" />}
@@ -243,7 +251,7 @@ export function SkippedOrderCard({ box, nextOrder, busy, onUndo, onChangeLocatio
             {nextOrder ? ` Your next order is ${formatDay(nextOrder)}.` : ""}
           </p>
           {box.canUndoSkip && (
-            <button type="button" onClick={onUndo} disabled={busy} className="h-11 shrink-0 px-2.5 text-[13px] font-semibold text-shop-brown underline underline-offset-[3px] disabled:opacity-50">
+            <button type="button" onClick={onUndo} disabled={busy} className={cn("h-11 shrink-0 rounded-full px-2.5 text-[13px] font-semibold text-shop-brown underline underline-offset-[3px] disabled:opacity-50", FOCUS_RING)}>
               Undo
             </button>
           )}
@@ -262,7 +270,7 @@ export function SkippedCard({ box, nextOrder, busy, onUndo }: { box: Box; nextOr
         {nextOrder ? ` Your next order is ${formatDay(nextOrder)}.` : ""}
       </p>
       {box.canUndoSkip && (
-        <button type="button" onClick={onUndo} disabled={busy} className="h-11 shrink-0 px-2.5 text-[13px] font-semibold text-shop-brown underline underline-offset-[3px] disabled:opacity-50">
+        <button type="button" onClick={onUndo} disabled={busy} className={cn("h-11 shrink-0 rounded-full px-2.5 text-[13px] font-semibold text-shop-brown underline underline-offset-[3px] disabled:opacity-50", FOCUS_RING)}>
           Undo
         </button>
       )}

@@ -1,5 +1,6 @@
 import { Children, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { FOCUS_RING, TALL_TARGET } from "./a11y";
 
 /**
  * More than one order card (one to pay, one paid and on its way): side by side, swiped between, with a sliver of the
@@ -45,7 +46,7 @@ export function OrderCarousel({ children }: { children: ReactNode }) {
             aria-label={`Show order ${i + 1} of ${slides.length}`}
             aria-current={i === index}
             onClick={() => goTo(i)}
-            className="flex h-6 items-center px-0.5"
+            className={cn("flex h-6 items-center rounded-full px-0.5", TALL_TARGET, FOCUS_RING)}
           >
             <span className={cn("block h-[5px] rounded-[3px] transition-all duration-300", i === index ? "w-[18px] bg-shop-brown" : "w-1.5 bg-[rgba(51,38,28,0.28)]")} />
           </button>

@@ -579,3 +579,24 @@ describe("completing", () => {
     });
   });
 });
+
+// ---- NH-55 P0: accessibility ----------------------------------------------------------------
+describe("for the keyboard and for fingers", () => {
+  const focusRing = ["focus-visible:outline-none", "focus-visible:ring-2", "focus-visible:ring-shop-ink"];
+
+  it("Close and Proceed show a focus ring, and are at least 44px", async () => {
+    show();
+    const close = await screen.findByRole("button", { name: "Close and go back to your order" });
+    expect(close).toHaveClass("h-11", "w-11", ...focusRing);
+    expect(await screen.findByRole("button", { name: /^Proceed/ })).toHaveClass("h-14", ...focusRing);
+  });
+
+  it("in the sheet, each Remove keeps its look with a 44px tap target, and Complete shows a focus ring", async () => {
+    show();
+    const sheet = await review();
+    for (const remove of sheet.getAllByRole("button", { name: /^Remove / })) {
+      expect(remove).toHaveClass("h-10", "relative", "after:absolute", "after:h-11", ...focusRing);
+    }
+    expect(sheet.getByRole("button", { name: "Complete" })).toHaveClass("h-14", ...focusRing);
+  });
+});
