@@ -10,9 +10,10 @@ import { SubscribeChoiceFields } from "@/components/subscribe-card/SubscribeChoi
 import { namesOf } from "@/components/subscribe-offer/offerText";
 import { BottomSheet } from "@/components/subscription-tab/BottomSheet";
 import { useAuth } from "@/contexts/AuthContext";
-import { useSubscribeStatus } from "@/hooks/useSubscribeEnabled";
+import { usePlansStatus, useSubscribeStatus } from "@/hooks/useSubscribeEnabled";
 import { describeFrequency } from "@/lib/renewalFrequency";
 import { BOX_CODES, BoxApiError, brandedName, formatDay, subscriptionBoxesApi, type OfferLine, type OfferResult } from "@/lib/subscriptionBoxes";
+import { PlanSetupPage } from "./PlanSetup";
 
 const SKIPPED_TEXT = {
   not_eligible: "could not be subscribed to",
@@ -99,8 +100,9 @@ function Row({ line, picked, choice, onOpen }: { line: OfferLine; picked: boolea
 /**
  * Set up a subscription from an order she has just placed: "Subscribe" on an item opens a drawer to say how often,
  * and "Done" subscribes to everything she said yes to. Reached from the offer on the order confirmation screens.
+ * This is the page while plans are off (removed with the other legacy screens in NH-55 P5).
  */
-const SubscribeSetup = () => {
+const LegacySubscribeSetup = () => {
   const { orderNumber = "" } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
@@ -365,6 +367,26 @@ const SubscribeSetup = () => {
       </BottomSheet>
     </Layout>
   );
+};
+
+/**
+ * `/subscriptions/setup/:orderNumber`. Plans on (NH-55): the plan setup, 3 steps (PlanSetup.tsx). Plans off: the
+ * page exactly as it was.
+ */
+const SubscribeSetup = () => {
+  const { orderNumber = "" } = useParams();
+  const plans = usePlansStatus();
+  if (plans === "loading") {
+    return (
+      <Layout showNav={false}>
+        <div className="flex flex-1 items-center justify-center">
+          <p className="text-muted-foreground">Loading...</p>
+        </div>
+      </Layout>
+    );
+  }
+  if (plans === "on") return <PlanSetupPage orderNumber={orderNumber} />;
+  return <LegacySubscribeSetup />;
 };
 
 export default SubscribeSetup;

@@ -17,7 +17,7 @@ vi.mock("@/lib/lagosDay", async (original) => {
 const api = vi.hoisted(() => ({ offer: vi.fn(), subscribeFromOrder: vi.fn() }));
 vi.mock("@/lib/subscriptionBoxes", async (original) => ({ ...(await original<typeof import("@/lib/subscriptionBoxes")>()), subscriptionBoxesApi: api }));
 const status = vi.hoisted(() => ({ value: "on" as "on" | "off" | "loading" }));
-vi.mock("@/hooks/useSubscribeEnabled", () => ({ useSubscribeStatus: () => status.value, useSubscribeEnabled: () => status.value === "on" }));
+vi.mock("@/hooks/useSubscribeEnabled", () => ({ useSubscribeStatus: () => status.value, useSubscribeEnabled: () => status.value === "on", usePlansStatus: () => (status.value === "loading" ? "loading" : "off") }));
 const auth = vi.hoisted(() => ({ value: { session: { access_token: "tok" } as { access_token: string } | null, user: { id: "u1" } as { id: string } | null, loading: false } }));
 vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => auth.value }));
 vi.mock("@/components/layout", () => ({ Layout: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));

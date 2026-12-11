@@ -27,6 +27,7 @@ import SubscriptionReorder from "./pages/SubscriptionReorder";
 import SubscriptionLink from "./pages/SubscriptionLink";
 import SubscribeToMore from "./pages/SubscribeToMore";
 import SubscribeSetup from "./pages/SubscribeSetup";
+import PlanSetupPage from "./pages/PlanSetup";
 import { PendingExtrasBar } from "@/components/pending-extras/PendingExtrasBar";
 import CatalogueV2 from "./pages/CatalogueV2";
 import ProductPage from "./pages/ProductPage";
@@ -149,7 +150,10 @@ const App = () => (
               <Route path="/subscriptions/add" element={<SubscribeToMore />} />
               {/* Subscribe to what she has just bought (the offer on the order confirmation). */}
               <Route path="/subscriptions/setup/:orderNumber" element={<SubscribeSetup />} />
-              {/* Where the buttons in a reminder land: /subscriptions/pay/<token>, edit, open, resume. */}
+              {/* Plans (NH-55): set up a plan from the Subscription tab, with no order (also "Finish setting up"). */}
+              <Route path="/subscriptions/setup" element={<PlanSetupPage />} />
+              {/* Where the buttons in a reminder land: /subscriptions/pay/<token>, edit, open, resume; and the plan
+                  links /subscriptions/start/<token>, restart, count and turn-on. */}
               <Route path="/subscriptions/:action/:token" element={<SubscriptionLink />} />
               <Route path="/account/wallet" element={<Wallet />} />
               <Route path="/referrals" element={<Referrals />} />
