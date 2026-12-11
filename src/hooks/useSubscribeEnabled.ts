@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
-import { getBoxToken, subscriptionBoxesApi } from '@/lib/subscriptionBoxes';
+import { getBoxToken, getPlanToken, subscriptionBoxesApi } from '@/lib/subscriptionBoxes';
 
 /**
  * Is the new subscription experience on for this visitor?
@@ -12,6 +12,9 @@ import { getBoxToken, subscriptionBoxesApi } from '@/lib/subscriptionBoxes';
  *
  * Deliberately not built on React Query: it has to work in every part of the app, including
  * the nav, which must not need a provider of its own to render.
+ *
+ * The same answer says whether plans ("Never run out", NH-55) are on for her: `usePlansStatus`.
+ * Plans are only ever on when the new experience is.
  */
 
 const TTL_MS = 60_000;
@@ -24,6 +27,8 @@ const FAILURE_TTL_MS = 15_000;
 
 interface Entry {
   value: boolean;
+  /** Plans are on for her (always false when `value` is). */
+  plans: boolean;
   at: number;
   ttl: number;
 }
@@ -48,13 +53,13 @@ function load(key: string, accessToken: string | null): Promise<boolean> {
   if (pending) return pending;
   const started = (async () => {
     try {
-      const { enabled } = await subscriptionBoxesApi.config(accessToken);
-      cache.set(key, { value: enabled, at: Date.now(), ttl: TTL_MS });
+      const { enabled, plans } = await subscriptionBoxesApi.config(accessToken);
+      cache.set(key, { value: enabled, plans: enabled && plans, at: Date.now(), ttl: TTL_MS });
       return enabled;
     } catch {
-      const kept = cache.get(key)?.value ?? false;
-      cache.set(key, { value: kept, at: Date.now(), ttl: FAILURE_TTL_MS });
-      return kept;
+      const kept = cache.get(key);
+      cache.set(key, { value: kept?.value ?? false, plans: kept?.plans ?? false, at: Date.now(), ttl: FAILURE_TTL_MS });
+      return kept?.value ?? false;
     } finally {
       inFlight.delete(key);
       listeners.forEach((notify) => notify());
@@ -78,14 +83,11 @@ function useSignedInOrNobody() {
 
 export type SubscribeStatus = 'loading' | 'on' | 'off';
 
-/**
- * The same answer as `useSubscribeEnabled`, with "still finding out" kept apart from "off".
- * Only pages that must not act on a guess (a link that would send her to the old page) need it.
- */
-export function useSubscribeStatus(): SubscribeStatus {
+/** The cached answer for this visitor (asked again when it is stale), and whether it can be known yet. */
+function useConfigEntry(): { known: boolean; entry: Entry | undefined } {
   const { user, session, loading, hasAuth } = useSignedInOrNobody();
   const accessToken = session?.access_token ?? null;
-  const key = `${user?.id ?? 'anon'}|${getBoxToken() ? 'link' : 'nolink'}`;
+  const key = `${user?.id ?? 'anon'}|${getBoxToken() ? 'link' : 'nolink'}${getPlanToken() ? '|plan' : ''}`;
   const [, rerender] = useState(0);
 
   useEffect(() => {
@@ -104,10 +106,33 @@ export function useSubscribeStatus(): SubscribeStatus {
     if (isStale(cache.get(key), Date.now()) && !inFlight.has(key)) void load(key, accessToken);
   });
 
-  if (!hasAuth) return 'off';
-  if (loading) return 'loading';
-  if (!entry) return 'loading';
-  return entry.value ? 'on' : 'off';
+  if (!hasAuth) return { known: true, entry: undefined };
+  if (loading || !entry) return { known: false, entry: undefined };
+  return { known: true, entry };
+}
+
+/**
+ * The same answer as `useSubscribeEnabled`, with "still finding out" kept apart from "off".
+ * Only pages that must not act on a guess (a link that would send her to the old page) need it.
+ */
+export function useSubscribeStatus(): SubscribeStatus {
+  const { known, entry } = useConfigEntry();
+  if (!known) return 'loading';
+  return entry?.value ? 'on' : 'off';
+}
+
+/**
+ * Are plans ("Never run out", NH-55) on for her? `config.plans`, from the same call and cache as the experience
+ * itself. Off: every screen is exactly as it was before plans.
+ */
+export function usePlansStatus(): SubscribeStatus {
+  const { known, entry } = useConfigEntry();
+  if (!known) return 'loading';
+  return entry?.plans ? 'on' : 'off';
+}
+
+export function usePlansEnabled(): boolean {
+  return usePlansStatus() === 'on';
 }
 
 export function useSubscribeEnabled(): boolean {

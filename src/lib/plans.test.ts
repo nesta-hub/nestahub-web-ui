@@ -1,0 +1,100 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PlanApiError, captionFor, clearPlanToken, dayMonth, getPlanToken, hourText, monthlyDayText, ordinal, packsText, plansApi, setPlanToken, type PlanKind } from './plans';
+
+describe('captionFor: the card is tagged by what she bought (AC 1)', () => {
+  it.each<[PlanKind[], string]>([
+    [['diapers'], 'Never run out of diapers'],
+    [['wipes'], 'Never run out of wipes'],
+    [['formula'], 'Never run out of formula'],
+    [['diapers', 'wipes'], 'Never run out of diapers & wipes'],
+    [['diapers', 'diapers'], 'Never run out of diapers'],
+    [['diapers', 'wipes', 'formula'], 'Never run out of baby essentials'],
+    [[], 'Never run out'],
+  ])('%j → %s', (kinds, caption) => {
+    expect(captionFor(kinds)).toBe(caption);
+  });
+});
+
+describe('words', () => {
+  it.each([
+    [1, '1st'],
+    [2, '2nd'],
+    [3, '3rd'],
+    [11, '11th'],
+    [12, '12th'],
+    [13, '13th'],
+    [21, '21st'],
+    [22, '22nd'],
+    [26, '26th'],
+    [31, '31st'],
+  ])('ordinal(%i) is %s', (n, text) => expect(ordinal(n)).toBe(text));
+
+  it('the monthly day 31 is the last day of the month (AC 4); any other is its ordinal', () => {
+    expect(monthlyDayText(31)).toBe('Last day of the month');
+    expect(monthlyDayText(26)).toBe('26th');
+  });
+
+  it('hours, days and packs', () => {
+    expect(hourText(19)).toBe('7pm');
+    expect(hourText(9)).toBe('9am');
+    expect(hourText(12)).toBe('12pm');
+    expect(dayMonth('2026-12-26')).toBe('26 Dec');
+    expect(packsText([{ quantity: 3, packLabel: 'Large pack' }, { quantity: 0, packLabel: 'Small pack' }, { quantity: 1, packLabel: 'Single pack' }])).toBe('3 × Large pack + 1 × Single pack');
+  });
+});
+
+describe('plansApi', () => {
+  const fetchMock = vi.fn();
+  const answer = (body: unknown, status = 200) =>
+    fetchMock.mockResolvedValue({ ok: status < 400, status, text: async () => JSON.stringify(body), json: async () => body });
+
+  beforeEach(() => {
+    fetchMock.mockReset();
+    vi.stubGlobal('fetch', fetchMock);
+    sessionStorage.clear();
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('sends her sign-in, and the plan link token kept for the visit', async () => {
+    setPlanToken('plan-tok');
+    answer({ show: false });
+    await plansApi.offer('tok', 'NST-20417');
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toMatch(/\/plans\/offer\?orderNumber=NST-20417$/);
+    expect(init.headers.Authorization).toBe('Bearer tok');
+    expect(init.headers['x-plan-token']).toBe('plan-tok');
+  });
+
+  it('asks for setup by order, by token or with nothing (the tab)', async () => {
+    answer({});
+    await plansApi.setup('tok', { orderNumber: 'NST-1' });
+    await plansApi.setup(null, { token: 'abc' });
+    await plansApi.setup('tok', {});
+    expect(fetchMock.mock.calls.map(([url]) => String(url).replace(/^.*\/plans/, ''))).toEqual(['/setup?orderNumber=NST-1', '/setup?token=abc', '/setup']);
+  });
+
+  it('posts the setup as JSON', async () => {
+    answer({ planId: 'p' });
+    await plansApi.commit('tok', { variantIds: ['v'], buyerType: 'runout', figures: [] });
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toMatch(/\/plans\/setup$/);
+    expect(init.method).toBe('POST');
+    expect(init.headers['Content-Type']).toBe('application/json');
+    expect(JSON.parse(init.body)).toEqual({ variantIds: ['v'], buyerType: 'runout', figures: [] });
+  });
+
+  it('a refusal becomes a PlanApiError with its code and body', async () => {
+    answer({ statusCode: 400, message: 'Out of range', code: 'PLAN_FIGURE_OUT_OF_RANGE', figure: 'changes_per_day', min: 1, max: 20 }, 400);
+    const error = await plansApi.preview('tok', { variantIds: ['v'], buyerType: 'runout', figures: [] }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(PlanApiError);
+    expect(error).toMatchObject({ status: 400, code: 'PLAN_FIGURE_OUT_OF_RANGE', message: 'Out of range', body: { min: 1, max: 20 } });
+  });
+
+  it('the plan token is kept in this tab only, and can be cleared', () => {
+    setPlanToken('t');
+    expect(getPlanToken()).toBe('t');
+    expect(sessionStorage.getItem('nesta_plan_token')).toBe('t');
+    clearPlanToken();
+    expect(getPlanToken()).toBeNull();
+  });
+});

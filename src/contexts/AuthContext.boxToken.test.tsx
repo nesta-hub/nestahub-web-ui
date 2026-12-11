@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { getBoxToken, setBoxToken } from "@/lib/subscriptionBoxes";
+import { getBoxToken, getPlanToken, setBoxToken, setPlanToken } from "@/lib/subscriptionBoxes";
 import { AuthProvider, useAuth } from "./AuthContext";
 
 /**
@@ -131,5 +131,39 @@ describe("a reminder link's token and signing in or out", () => {
     setBoxToken("link-for-ama");
     await emit("TOKEN_REFRESHED", null);
     expect(getBoxToken()).toBe("link-for-ama");
+  });
+});
+
+/** NH-55 P2: a plan link's token (setup, count, turn back on) goes the same way as a box link's. */
+describe("a plan link's token and signing in or out", () => {
+  it("is dropped with the box link's when she starts signing in, and when she signs out", async () => {
+    const { result } = await mount(null);
+    setPlanToken("plan-for-ama");
+    setBoxToken("link-for-ama");
+    await act(() => result.current.signInWithGoogle());
+    expect(getPlanToken()).toBeNull();
+    expect(getBoxToken()).toBeNull();
+
+    setPlanToken("plan-for-ama");
+    await act(() => result.current.signOut());
+    expect(getPlanToken()).toBeNull();
+  });
+
+  it("is dropped when a different person signs in, and when the session ends elsewhere", async () => {
+    await mount("ama");
+    setPlanToken("plan-for-ama");
+    await emit("SIGNED_IN", sessionFor("bola"));
+    expect(getPlanToken()).toBeNull();
+
+    setPlanToken("plan-for-bola");
+    await emit("SIGNED_OUT", null);
+    expect(getPlanToken()).toBeNull();
+  });
+
+  it("is kept when the same person's session is only confirmed again", async () => {
+    await mount("ama");
+    setPlanToken("plan-for-ama");
+    await emit("SIGNED_IN", sessionFor("ama"));
+    expect(getPlanToken()).toBe("plan-for-ama");
   });
 });

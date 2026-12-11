@@ -9,6 +9,8 @@
  * they are the same person.
  */
 
+import type { PlanItemView, PlanTabView } from './plans';
+
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000/api';
 
 // ---- the shapes ------------------------------------------------------------------------
@@ -98,6 +100,8 @@ export interface SubscribedItem {
   boxId: string | null;
   problem: UnplannedReason | null;
   enrolSource: string | null;
+  /** Plans on (NH-55): the item's plan block, null for a legacy item. Absent while plans are off. */
+  plan?: PlanItemView | null;
 }
 
 export interface MyBoxes {
@@ -108,6 +112,8 @@ export interface MyBoxes {
   lastAddress?: { address: string; lat: number; lng: number } | null;
   /** The box the link she opened was sent for. Empty when she is signed in. */
   linkBoxId?: string | null;
+  /** Plans on (NH-55): her plan, as the tab shows it. Absent while plans are off. */
+  plan?: PlanTabView;
 }
 
 export interface PayResult {
@@ -277,6 +283,39 @@ export function clearBoxToken(): void {
   }
 }
 
+const PLAN_TOKEN_KEY = 'nesta_plan_token';
+
+/**
+ * The token from a plan link she tapped (setup, count, turn back on: NH-55). Kept the same way as a box link's, for
+ * the rest of the visit only, and dropped on sign-in and sign-out with it.
+ */
+export function getPlanToken(): string | null {
+  try {
+    return sessionStorage.getItem(PLAN_TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setPlanToken(token: string): void {
+  try {
+    sessionStorage.setItem(PLAN_TOKEN_KEY, token);
+  } catch {
+    /* the page still works for this load; it cannot be reopened after a refresh */
+  }
+}
+
+export function clearPlanToken(): void {
+  try {
+    sessionStorage.removeItem(PLAN_TOKEN_KEY);
+  } catch {
+    /* nothing to clear */
+  }
+}
+
+/** Only the switch and the tab read accept a plan link's token on these routes (plans contract §2.2, §3). */
+const PLAN_TOKEN_PATHS = new Set(['/config', '/me']);
+
 // ---- the calls -------------------------------------------------------------------------
 
 type Json = Record<string, unknown> | unknown[];
@@ -286,6 +325,8 @@ async function boxFetch<T>(path: string, accessToken: string | null | undefined,
   if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
   const boxToken = getBoxToken();
   if (boxToken) headers['x-box-token'] = boxToken;
+  const planToken = PLAN_TOKEN_PATHS.has(path) ? getPlanToken() : null;
+  if (planToken) headers['x-plan-token'] = planToken;
   if (init.body !== undefined) headers['Content-Type'] = 'application/json';
 
   const response = await fetch(`${API_BASE_URL}/subscription-boxes${path}`, {
@@ -307,10 +348,11 @@ export const subscriptionBoxesApi = {
    * Is the new experience on for her? Throws when it cannot find out (the network, the server, or an
    * answer that is not a plain yes or no), so the caller can tell "off" from "do not know".
    */
-  async config(accessToken: string | null | undefined): Promise<{ enabled: boolean }> {
-    const result = await boxFetch<{ enabled?: unknown }>('/config', accessToken);
+  async config(accessToken: string | null | undefined): Promise<{ enabled: boolean; plans: boolean }> {
+    const result = await boxFetch<{ enabled?: unknown; plans?: unknown }>('/config', accessToken);
     if (typeof result.enabled !== 'boolean') throw new BoxApiError('Unexpected answer', 200);
-    return { enabled: result.enabled };
+    // Plans (NH-55) need the new experience: anything but a plain yes, or the experience off, is no.
+    return { enabled: result.enabled, plans: result.enabled && result.plans === true };
   },
 
   mine: (accessToken: string | null | undefined) => boxFetch<MyBoxes>('/me', accessToken),

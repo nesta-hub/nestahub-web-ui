@@ -3,7 +3,13 @@ import { Session } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
 import { api, getWalletSummary, attributeReferral, getAllClaimTokens, claimGuestOrder } from '@/lib/api';
 import { getReferralCookie, clearReferralCookie } from '@/utils/wallet';
-import { clearBoxToken } from '@/lib/subscriptionBoxes';
+import { clearBoxToken, clearPlanToken } from '@/lib/subscriptionBoxes';
+
+/** A box link's and a plan link's tokens go together (NH-55): both belong to the person the link was sent to. */
+function clearLinkTokens() {
+  clearBoxToken();
+  clearPlanToken();
+}
 
 const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:3000/api';
 
@@ -134,7 +140,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // signs out, it is no longer theirs to use: kept, it would send her tab another person's key (a 403).
       const userId = session?.user?.id ?? null;
       const known = signedInAs.current;
-      if (event === 'SIGNED_OUT' || (event === 'SIGNED_IN' && known !== undefined && known !== userId)) clearBoxToken();
+      if (event === 'SIGNED_OUT' || (event === 'SIGNED_IN' && known !== undefined && known !== userId)) clearLinkTokens();
       signedInAs.current = userId;
       setSession(session);
       if (session) {
@@ -152,7 +158,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Signing in leaves the page for Google or Facebook and comes back on a fresh one, which cannot tell who held the
   // link token before: drop it on the way out. The link itself still works when she taps it again.
   const signInWithGoogle = async () => {
-    clearBoxToken();
+    clearLinkTokens();
     const { error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: { redirectTo: `${window.location.origin}/auth/callback` },
@@ -161,7 +167,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const signInWithFacebook = async () => {
-    clearBoxToken();
+    clearLinkTokens();
     const { error } = await supabase.auth.signInWithOAuth({
       provider: 'facebook',
       options: { redirectTo: `${window.location.origin}/auth/callback` },
@@ -170,7 +176,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const signOut = async () => {
-    clearBoxToken();
+    clearLinkTokens();
     const { error } = await supabase.auth.signOut();
     if (error) throw error;
     setUser(null);
