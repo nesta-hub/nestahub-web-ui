@@ -375,7 +375,7 @@ describe("completing", () => {
     expect(api.setExtras).toHaveBeenCalledWith("tok", "b1", [
       { variantId: "v-wipes", quantity: 2 },
       { variantId: "v-cream", quantity: 1 },
-    ]);
+    ], 1);
   });
 
   it("adds what is already in the order to what she picked, so she does not lose it", async () => {
@@ -387,7 +387,7 @@ describe("completing", () => {
     expect(api.setExtras).toHaveBeenCalledWith("tok", "b1", [
       { variantId: "v-wipes", quantity: 5 }, // 3 there + 2 picked
       { variantId: "v-cream", quantity: 1 },
-    ]);
+    ], 1);
   });
 
   it("only counts extras already in the order, not a subscription item that is the same product", async () => {
@@ -398,7 +398,7 @@ describe("completing", () => {
     expect(api.setExtras).toHaveBeenCalledWith("tok", "b1", [
       { variantId: "v-wipes", quantity: 2 },
       { variantId: "v-cream", quantity: 1 },
-    ]);
+    ], 1);
   });
 
   it("never asks for more than 20 of one thing", async () => {
@@ -409,7 +409,7 @@ describe("completing", () => {
     expect(api.setExtras).toHaveBeenCalledWith("tok", "b1", [
       { variantId: "v-wipes", quantity: 20 }, // 19 there + 2 picked, held at 20
       { variantId: "v-cream", quantity: 1 },
-    ]);
+    ], 1);
   });
 
   it("shows it is sending, and sends once however many times she taps", async () => {
@@ -444,7 +444,7 @@ describe("completing", () => {
       show();
       fireEvent.click((await review()).getByRole("button", { name: "Complete" }));
       await waitFor(() => expect(probeText()).toContain("at:/subscriptions/open/link-token-9"));
-      expect(api.setExtras).toHaveBeenCalledWith(null, "b1", expect.any(Array));
+      expect(api.setExtras).toHaveBeenCalledWith(null, "b1", expect.any(Array), 1);
       expect(toast.success).toHaveBeenCalledWith("Added to your order");
       expect(probeText()).toContain("for:nothing");
     });
@@ -497,7 +497,43 @@ describe("completing", () => {
       // the button is usable again, and the next try sends only what is left
       fireEvent.click(sheet.getByRole("button", { name: "Complete" }));
       await waitFor(() => expect(api.setExtras).toHaveBeenCalledTimes(2));
-      expect(api.setExtras).toHaveBeenLastCalledWith("tok", "b1", [{ variantId: "v-wipes", quantity: 2 }]);
+      expect(api.setExtras).toHaveBeenLastCalledWith("tok", "b1", [{ variantId: "v-wipes", quantity: 2 }], 1);
+    });
+
+    // NH-55 P0: two devices adding the same extra. Without the version, the second device's "3 wipes" would overwrite
+    // the first device's "3 + 2", and the 2 would be lost.
+    it("sends the version of the order she saw, so a change made elsewhere is not overwritten", async () => {
+      api.mine.mockResolvedValue(tab([box({ version: 7 })]));
+      show();
+      fireEvent.click((await review()).getByRole("button", { name: "Complete" }));
+      await waitFor(() => expect(api.setExtras).toHaveBeenCalledTimes(1));
+      expect(api.setExtras).toHaveBeenCalledWith("tok", "b1", expect.any(Array), 7);
+    });
+
+    it("when the order changed on another device: reads it again, keeps her picks, says so, and the next try adds to what is there now", async () => {
+      // She saw the order with no extras (version 1); meanwhile another device added 3 wipes (version 2).
+      api.mine.mockResolvedValueOnce(tab([box({ version: 1 })])).mockResolvedValue(tab([box({ version: 2, items: [subscriptionLine(), extraLine({ quantity: 3 })] })]));
+      api.setExtras.mockRejectedValueOnce(new BoxApiError("This box changed. Please check it again.", 409, BOX_CODES.boxChanged)).mockResolvedValueOnce({ version: 3 });
+      const { invalidate } = show();
+      const sheet = await review();
+      fireEvent.click(sheet.getByRole("button", { name: "Complete" }));
+
+      expect(await sheet.findByRole("alert")).toHaveTextContent("This order has just changed. Please check it, then tap Complete again.");
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: ["subscription-tab"] });
+      expect(probeText()).toContain("picks:v-wipesx2,v-creamx1");
+      expect(probeText()).toContain("for:b1");
+      expect(probeText()).toContain("at:/shop");
+      expect(toast.success).not.toHaveBeenCalled();
+      expect(toast.error).not.toHaveBeenCalled();
+
+      await waitFor(() => expect(sheet.getByRole("button", { name: "Complete" })).toBeEnabled());
+      fireEvent.click(sheet.getByRole("button", { name: "Complete" }));
+      await waitFor(() => expect(api.setExtras).toHaveBeenCalledTimes(2));
+      expect(api.setExtras).toHaveBeenLastCalledWith("tok", "b1", [
+        { variantId: "v-wipes", quantity: 5 }, // the other device's 3 + her 2
+        { variantId: "v-cream", quantity: 1 },
+      ], 2);
+      await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Added to your order"));
     });
 
     it("says how many items were taken out when it is more than one", async () => {

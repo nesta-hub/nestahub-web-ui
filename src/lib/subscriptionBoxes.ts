@@ -242,6 +242,10 @@ export const BOX_CODES = {
   orderClosed: 'ORDER_CLOSED',
   extraNotAvailable: 'EXTRA_NOT_AVAILABLE',
   itemNotAvailable: 'ITEM_NOT_AVAILABLE',
+  /** The box changed since she last saw it (another device, or the server): read it again, then try again. */
+  boxChanged: 'BOX_CHANGED',
+  /** Pay now or "Payment made" after the box's pay-by time: the next reminder takes care of it. */
+  payByPassed: 'BOX_PAY_BY_PASSED',
 } as const;
 
 // ---- the link token --------------------------------------------------------------------
@@ -368,9 +372,16 @@ export const subscriptionBoxesApi = {
   catalog: (accessToken: string | null | undefined, categoryId?: string) =>
     boxFetch<Catalog>(categoryId ? `/catalog?categoryId=${encodeURIComponent(categoryId)}` : '/catalog', accessToken),
 
-  /** Set how many of each of these she wants as one-time extras in this box (0 removes it). Safe to repeat. */
-  setExtras: (accessToken: string | null | undefined, boxId: string, items: ExtraInput[]) =>
-    boxFetch<{ version: number }>(`/${boxId}/extras`, accessToken, { method: 'POST', body: { items } as unknown as Json }),
+  /**
+   * Set how many of each of these she wants as one-time extras in this box (0 removes it). Safe to repeat.
+   * `expectedVersion` is the box's version as she saw it: if the box changed since (say, extras added on another
+   * device), nothing is saved and the answer is a 409 BOX_CHANGED, so one device cannot quietly undo the other.
+   */
+  setExtras: (accessToken: string | null | undefined, boxId: string, items: ExtraInput[], expectedVersion?: number) =>
+    boxFetch<{ version: number }>(`/${boxId}/extras`, accessToken, {
+      method: 'POST',
+      body: (expectedVersion === undefined ? { items } : { items, expectedVersion }) as unknown as Json,
+    }),
 
   removeExtra: (accessToken: string | null | undefined, boxId: string, lineId: string) =>
     boxFetch<{ ok: true }>(`/${boxId}/extras/${lineId}`, accessToken, { method: 'DELETE' }),

@@ -66,7 +66,8 @@ export function ConfirmExtrasSheet({ box, accessToken, open, onClose }: Props) {
     // The API sets how many she wants in the box, so what is already there is added to what she picked.
     const items = picks.map((p) => ({ variantId: p.variantId, quantity: Math.min(MAX_PER_ITEM, (inOrder.get(p.variantId) ?? 0) + p.quantity) }));
     try {
-      await subscriptionBoxesApi.setExtras(accessToken, box.id, items);
+      // The version she saw: if the order changed since (extras added on another device), nothing is saved.
+      await subscriptionBoxesApi.setExtras(accessToken, box.id, items, box.version);
       cancel();
       void queryClient.invalidateQueries({ queryKey: ["subscription-tab"] });
       toast.success("Added to your order");
@@ -77,6 +78,11 @@ export function ConfirmExtrasSheet({ box, accessToken, open, onClose }: Props) {
         void queryClient.invalidateQueries({ queryKey: ["subscription-tab"] });
         toast.error("This order can no longer be changed");
         backToTab();
+      } else if (error instanceof BoxApiError && error.code === BOX_CODES.boxChanged) {
+        // Keep her picks, and read the order again (what is already in it may have grown) before Complete works again,
+        // so the next try adds her picks to what is there now.
+        setMessage("This order has just changed. Please check it, then tap Complete again.");
+        await queryClient.invalidateQueries({ queryKey: ["subscription-tab"] });
       } else if (error instanceof BoxApiError && error.code === BOX_CODES.extraNotAvailable) {
         const gone = unavailableVariants(error).filter((id) => picks.some((p) => p.variantId === id));
         if (gone.length > 0) {
