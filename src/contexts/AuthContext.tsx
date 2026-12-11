@@ -1,8 +1,9 @@
-import { createContext, useContext, useEffect, useState, useCallback, ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, useCallback, ReactNode } from 'react';
 import { Session } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
 import { api, getWalletSummary, attributeReferral, getAllClaimTokens, claimGuestOrder } from '@/lib/api';
 import { getReferralCookie, clearReferralCookie } from '@/utils/wallet';
+import { clearBoxToken } from '@/lib/subscriptionBoxes';
 
 const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:3000/api';
 
@@ -44,6 +45,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
   const [walletBalance, setWalletBalance] = useState<number | null>(null);
+  /**
+   * Who this browser tab knows is signed in: an id, null for nobody, undefined until the first answer. A sign-in as
+   * someone else (here or in another tab) is told apart from the same person's session being restored.
+   */
+  const signedInAs = useRef<string | null | undefined>(undefined);
 
   const fetchWalletBalance = useCallback(async (token: string) => {
     try {
@@ -114,6 +120,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
+      if (signedInAs.current === undefined) signedInAs.current = session?.user?.id ?? null;
       setSession(session);
       if (session) {
         syncUserToBackend(session.access_token);
@@ -122,7 +129,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     });
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      // A reminder link's token belongs to the person the link was sent to. Once someone else signs in, or anyone
+      // signs out, it is no longer theirs to use: kept, it would send her tab another person's key (a 403).
+      const userId = session?.user?.id ?? null;
+      const known = signedInAs.current;
+      if (event === 'SIGNED_OUT' || (event === 'SIGNED_IN' && known !== undefined && known !== userId)) clearBoxToken();
+      signedInAs.current = userId;
       setSession(session);
       if (session) {
         syncUserToBackend(session.access_token);
@@ -136,7 +149,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => subscription.unsubscribe();
   }, [syncUserToBackend]);
 
+  // Signing in leaves the page for Google or Facebook and comes back on a fresh one, which cannot tell who held the
+  // link token before: drop it on the way out. The link itself still works when she taps it again.
   const signInWithGoogle = async () => {
+    clearBoxToken();
     const { error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: { redirectTo: `${window.location.origin}/auth/callback` },
@@ -145,6 +161,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const signInWithFacebook = async () => {
+    clearBoxToken();
     const { error } = await supabase.auth.signInWithOAuth({
       provider: 'facebook',
       options: { redirectTo: `${window.location.origin}/auth/callback` },
@@ -153,6 +170,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const signOut = async () => {
+    clearBoxToken();
     const { error } = await supabase.auth.signOut();
     if (error) throw error;
     setUser(null);
