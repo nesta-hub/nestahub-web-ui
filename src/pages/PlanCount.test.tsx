@@ -59,7 +59,7 @@ describe("the web count", () => {
   });
 
   it("saving evening 1 says thanks and when the next count comes", async () => {
-    api.saveCount.mockResolvedValue(countView({ status: "waiting", evening: 2, eveningDay: "2026-12-07", nextEvening: "2026-12-07" }));
+    api.saveCount.mockResolvedValue(countView({ status: "waiting", evening: null, eveningDay: null, nextEvening: "2026-12-07" }));
     show();
     await screen.findByText("Evening 1 of 2 · Sun 6 Dec");
     fireEvent.change(field(), { target: { value: "7" } });
@@ -79,7 +79,7 @@ describe("the web count", () => {
         eveningDay: null,
         nextEvening: null,
         figures: [],
-        result: { items: [{ subscriptionId: "s1", kind: "diapers", dailyUse: 8, runOutDate: "2026-12-24", deliveryDate: "2026-12-21", reminderDate: "2026-12-18", basket: null }], topUp: null },
+        result: { items: [{ subscriptionId: "s1", kind: "diapers", dailyUse: 8, runOutDate: "2026-12-24", deliveryDate: "2026-12-21", reminderDate: "2026-12-18", basket: null }], topUp: null, packs: null },
       }),
     );
     show();
@@ -94,12 +94,16 @@ describe("the web count", () => {
     api.count.mockResolvedValue(
       countView({
         status: "done",
+        evening: null,
+        eveningDay: null,
+        figures: [],
         result: {
           items: [
             { subscriptionId: "s1", kind: "diapers", dailyUse: 8, runOutDate: "2026-12-24", deliveryDate: null, reminderDate: null, basket: { date: "2026-12-26", coversTo: "2027-01-29" } },
             { subscriptionId: "s2", kind: "wipes", dailyUse: 18.4, runOutDate: "2026-12-29", deliveryDate: null, reminderDate: null, basket: { date: "2026-12-26", coversTo: "2027-02-01" } },
           ],
           topUp: { status: "proposed", deliveryDate: "2026-12-21", reminderDate: null, payLinkNow: false, lastsTo: "2026-12-26", items: [], totalKobo: 880_000, boxId: null },
+          packs: [{ label: "Large pack", quantity: 2 }, { label: "Multipack", quantity: 2 }],
         },
       }),
     );
@@ -121,7 +125,7 @@ describe("the web count", () => {
         ],
       }),
     );
-    api.saveCount.mockResolvedValue(countView({ status: "waiting", nextEvening: "2026-12-07" }));
+    api.saveCount.mockResolvedValue(countView({ status: "waiting", evening: null, eveningDay: null, nextEvening: "2026-12-07" }));
     show();
     const card = await screen.findByRole("region", { name: "Nestle NAN Optipro 1" });
     expect(within(card).getByRole("textbox", { name: "How many scoops in each bottle?" })).toHaveValue("4");
@@ -135,8 +139,8 @@ describe("the web count", () => {
   });
 
   it.each([
-    [countView({ status: "closed" }), "This count has closed"],
-    [countView({ status: "waiting", nextEvening: "2026-12-07" }), "Not yet"],
+    [countView({ status: "closed", evening: null, eveningDay: null, figures: [] }), "This count has closed"],
+    [countView({ status: "waiting", evening: null, eveningDay: null, nextEvening: "2026-12-07" }), "Not yet"],
   ])("says when there is nothing to count now (%#)", async (view, heading) => {
     api.count.mockResolvedValue(view);
     show();
@@ -155,7 +159,7 @@ describe("the web count", () => {
     api.saveCount.mockRejectedValue(new PlanApiError("closed", 409, "PLAN_COUNT_CLOSED"));
     show();
     await screen.findByText("Evening 1 of 2 · Sun 6 Dec");
-    api.count.mockResolvedValue(countView({ status: "closed" }));
+    api.count.mockResolvedValue(countView({ status: "closed", evening: null, eveningDay: null, figures: [] }));
     fireEvent.change(field(), { target: { value: "7" } });
     fireEvent.click(screen.getByRole("button", { name: "Save today's count" }));
     expect(await screen.findByRole("heading", { name: "This count has closed" })).toBeInTheDocument();

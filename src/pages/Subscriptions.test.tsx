@@ -192,7 +192,14 @@ describe("a plan link: /subscriptions/start|restart|count|turn-on/<token>", () =
     at("/subscriptions/count/the-token");
     expect(screen.getByText("the new Subscription tab signed-in")).toBeInTheDocument();
     expect(token.clearPlan).toHaveBeenCalled();
-    expect(token.clear).not.toHaveBeenCalled();
+  });
+
+  it.each(["start", "count", "turn-on"])("%s drops a box link kept from earlier in the visit, which the api would read first", (action) => {
+    status.value = "on";
+    status.plans = "on";
+    at(`/subscriptions/${action}/the-token`);
+    expect(token.setPlan).toHaveBeenCalledWith("the-token");
+    expect(token.clear).toHaveBeenCalled();
   });
 
   it("today's box links are unchanged by plans being on", () => {
@@ -202,5 +209,7 @@ describe("a plan link: /subscriptions/start|restart|count|turn-on/<token>", () =
     expect(screen.getByText("the new Subscription tab resume")).toBeInTheDocument();
     expect(token.set).toHaveBeenCalledWith("the-token");
     expect(token.setPlan).not.toHaveBeenCalled();
+    // A plan link kept from earlier in the visit is dropped: the box link is the one she opened now.
+    expect(token.clearPlan).toHaveBeenCalled();
   });
 });

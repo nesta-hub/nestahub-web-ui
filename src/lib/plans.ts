@@ -123,6 +123,8 @@ export interface PlanOffer {
   show: boolean;
   reason: 'offer' | 'cap_reached' | 'nothing_eligible' | 'all_on_plan' | 'not_shop_order' | 'order_not_paid';
   orderNumber: string;
+  /** The order's total, for "· ₦51,500" after the order ID. */
+  orderTotalKobo: number;
   hasPlan: boolean;
   kinds: PlanKind[];
   items: OfferItem[];
@@ -333,6 +335,8 @@ export interface PlanTabView {
   sizeSwitches: SizeSwitchView[];
   next: PlanNext | null;
   empty: { fromLastOrder: OfferItem[]; orderNumber: string | null } | null;
+  /** The day the plan switch suggests for Once a month (settings, 26 by default). */
+  suggestedMonthlyDay: number;
   settings: { sizeCheckWeeks: number; feedCheckWeeks: number; bufferUnconfirmedDays: number; bufferConfirmedDays: number };
 }
 
@@ -361,6 +365,12 @@ export interface PlanItemView extends PlanProductInfo {
 export type PlanItem = SubscribedItem & { plan: PlanItemView };
 
 export const isPlanItem = (item: SubscribedItem): item is PlanItem => !!item.plan;
+
+/** Packs added up by their label ("Large pack" × 2), as the resume and count results say them. */
+export interface PackCount {
+  label: string;
+  quantity: number;
+}
 
 // ---- tab actions (§7) ----
 
@@ -437,6 +447,8 @@ export interface ResumeResult {
   payLink: 'now' | 'reminder';
   reminderDate: Ymd | null;
   totalKobo: number | null;
+  /** Her packs in that delivery, for the done step ("2 large packs of diapers"); her usual packs before a box is made. */
+  packs: PackCount[];
 }
 
 export interface TopUpResult {
@@ -490,6 +502,8 @@ export interface CountResult {
     basket: { date: Ymd; coversTo: Ymd } | null;
   }>;
   topUp: TopUpView | null;
+  /** Her plan packs from the order she set up from, for "Your 2 packs last until…"; null when unknown. */
+  packs: PackCount[] | null;
 }
 
 export interface CountView {
@@ -499,6 +513,8 @@ export interface CountView {
   evening: 1 | 2 | null;
   eveningDay: Ymd | null;
   nextEvening: Ymd | null;
+  /** When the evening questions come (settings): 19 → "at about 7pm". */
+  eveningHour: number;
   figures: CountFigure[];
   result: CountResult | null;
 }

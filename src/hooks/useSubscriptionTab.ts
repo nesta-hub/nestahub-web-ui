@@ -14,12 +14,14 @@ function friendlyMessage(error: unknown): string {
   if (error instanceof BoxApiError) {
     if (error.code === BOX_CODES.totalChanged) return "The price has changed. Please check the new total.";
     if (error.code === BOX_CODES.payByPassed) return PAY_BY_PASSED_MESSAGE;
+    if (error.code === BOX_CODES.signInRequired) return "Please sign in to do this.";
     if (error.code === BOX_CODES.paymentStarted || error.code === BOX_CODES.notEditable) return "This order can no longer be changed.";
     return error.message;
   }
   // Plans (NH-55): the plan's own refusals.
   if (error instanceof PlanApiError) {
-    if (error.code === PLAN_CODES.signInRequired) return "Please sign in to do this.";
+    // A plan link, or a box link, used for something only she can do signed in.
+    if (error.code === PLAN_CODES.signInRequired || error.code === BOX_CODES.signInRequired) return "Please sign in to do this.";
     if (error.code === PLAN_CODES.stateConflict) return "Your plan changed meanwhile. Please try again.";
     if (error.code === PLAN_CODES.topUpPaid) return "That top-up is already paid, so it can't change.";
     if (error.code === PLAN_CODES.undoExpired) return "It's too late to undo that now.";

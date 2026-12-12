@@ -168,6 +168,8 @@ export const offer = (over: Partial<PlanOffer> = {}): PlanOffer => ({
   show: true,
   reason: "offer",
   orderNumber: "NST-20417",
+  // 2 large packs (₦18,500) and 2 multipacks (₦6,500), plus ₦1,500 delivery.
+  orderTotalKobo: 5_150_000,
   hasPlan: false,
   kinds: ["diapers", "wipes"],
   items: [offerItem(), offerItem({ ...WIPES_INFO, variantId: MULTI.variantId, packLabel: "Multipack" })],
@@ -192,6 +194,7 @@ export const tabPlan = (over: Partial<PlanTabView> = {}): PlanTabView => ({
   sizeSwitches: [],
   next: null,
   empty: { fromLastOrder: [offerItem(), offerItem({ ...WIPES_INFO, variantId: MULTI.variantId, packLabel: "Multipack" })], orderNumber: "NST-20417" },
+  suggestedMonthlyDay: 26,
   settings: { sizeCheckWeeks: 8, feedCheckWeeks: 6, bufferUnconfirmedDays: 3, bufferConfirmedDays: 2 },
   ...over,
 });
@@ -201,7 +204,9 @@ export const countView = (over: Partial<CountView> = {}): CountView => ({
   status: "open",
   evening: 1,
   eveningDay: TODAY,
-  nextEvening: TODAY,
+  // The api sends no next evening while one is open.
+  nextEvening: null,
+  eveningHour: 19,
   figures: [{ figure: "changes_per_day", variantId: null, item: DIAPERS_INFO, min: 1, max: 20, typical: 7, saved: null }],
   result: null,
   ...over,

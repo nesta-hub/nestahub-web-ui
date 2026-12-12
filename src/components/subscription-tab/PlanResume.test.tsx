@@ -59,6 +59,10 @@ const resumed = (over: Partial<ResumeResult> = {}): ResumeResult => ({
   payLink: "now",
   reminderDate: null,
   totalKobo: 4_910_000,
+  packs: [
+    { label: "Large pack", quantity: 2 },
+    { label: "Multipack", quantity: 2 },
+  ],
   ...over,
 });
 
@@ -159,6 +163,16 @@ describe("a paused plan (AC 34)", () => {
     fireEvent.click(within(await screen.findByRole("dialog", { name: "How much is left?" })).getByRole("button", { name: "Turn my plan back on" }));
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Your plan changed meanwhile. Please try again."));
     expect(screen.getByRole("dialog", { name: "How much is left?" })).toBeInTheDocument();
+  });
+
+  it("a box link used to turn the plan back on is asked to sign in, in plain words", async () => {
+    const { PlanApiError } = await import("@/lib/plans");
+    plans.resume.mockRejectedValue(new PlanApiError("Sign in to do this", 401, "BOX_SIGN_IN_REQUIRED"));
+    show();
+    fireEvent.click(await screen.findByRole("button", { name: "Turn back on" }));
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Still about 8 a day?" })).getByRole("button", { name: "Yes, about 8" }));
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "How much is left?" })).getByRole("button", { name: "Turn my plan back on" }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Please sign in to do this."));
   });
 
   it("the plan's resume link (/subscriptions/turn-on/:token) opens the tab with the sheet", async () => {

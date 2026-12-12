@@ -42,8 +42,16 @@ export default function SubscriptionLink() {
   const { action, token } = useParams();
   const planLink = PLAN_ACTIONS.includes(action as PlanAction);
   // The token must be in place before the switch is asked about (the check includes it), so it is set before the first render.
+  // A link of the other kind kept from earlier in this visit is dropped: the api reads a box link first, so it would
+  // stand in for this one (a plan link's setup, count or turn back on would then ask her to sign in).
   const [ready] = useState(() => {
-    if (token) (planLink ? setPlanToken : setBoxToken)(token);
+    if (token && planLink) {
+      setPlanToken(token);
+      clearBoxToken();
+    } else if (token) {
+      setBoxToken(token);
+      clearPlanToken();
+    }
     return true;
   });
   const status = useSubscribeStatus();

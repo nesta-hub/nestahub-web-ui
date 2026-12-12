@@ -303,6 +303,12 @@ describe("the empty and quiet states", () => {
     fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
     expect(auth.value.signOut).toHaveBeenCalled();
   });
+
+  it("says so when a plan's turn-back-on link was sent to another account (NH-55: its own code on the tab read)", async () => {
+    api.mine.mockRejectedValue(new BoxApiError("other", 403, "PLAN_LINK_OTHER_ACCOUNT"));
+    show({ linkAction: "turn-on" });
+    expect(await screen.findByText("This link is for another account")).toBeInTheDocument();
+  });
 });
 
 describe("how often, on the tab", () => {

@@ -20,7 +20,7 @@ import { PlanHeaderLine, PlanStateCard, SizeSwitchedCard, SubscribeToMoreLink, T
 import { EYEBROW_DARK } from "@/components/plans/kit";
 import { ChangeBasketSheet } from "@/components/plan-setup/ChangeBasketSheet";
 import { TopUpCard } from "@/components/plan-setup/PlanConfirmStep";
-import { isPlanItem, plansApi, type BasketView, type PackLineInput, type PlanItem, type PlanTabView, type RunningLowInput } from "@/lib/plans";
+import { isPlanItem, PLAN_CODES, plansApi, type BasketView, type PackLineInput, type PlanItem, type PlanTabView, type RunningLowInput } from "@/lib/plans";
 import { cn } from "@/lib/utils";
 import { SubscribedItemCard } from "./SubscribedItemCard";
 import { PlanSwitchSheet } from "./PlanSwitchSheet";
@@ -190,8 +190,8 @@ export function SubscriptionTab({
       />
     );
   }
-  // She is signed in as someone else: say so, and let her choose.
-  if (error instanceof BoxApiError && error.code === BOX_CODES.linkOtherAccount) {
+  // She is signed in as someone else: say so, and let her choose. A plan's "turn back on" link says it with its own code.
+  if (error instanceof BoxApiError && (error.code === BOX_CODES.linkOtherAccount || error.code === PLAN_CODES.linkOtherAccount)) {
     return (
       <div className="mx-auto max-w-xl px-6 py-16 text-center">
         <h1 className="text-[20px] font-bold text-shop-ink">This link is for another account</h1>

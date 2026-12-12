@@ -37,6 +37,8 @@ export interface BoxLine {
   kind: 'subscription' | 'one_time';
   /** Its first delivery: subscribed without buying it, and no earlier order has carried it. Shown as "(new)". */
   firstTime?: boolean;
+  /** A plan item's line (NH-55): its cycle, a top-up or a bridge. */
+  purpose?: 'cycle' | 'topup' | 'bridge';
 }
 
 export interface BoxDelivery {
@@ -236,6 +238,8 @@ export class BoxApiError extends Error {
 
 export const BOX_CODES = {
   linkOtherAccount: 'BOX_LINK_OTHER_ACCOUNT',
+  /** A box link used for something about her whole account (stop, pause, her plan's actions): sign in first. */
+  signInRequired: 'BOX_SIGN_IN_REQUIRED',
   notEditable: 'BOX_NOT_EDITABLE',
   paymentStarted: 'BOX_PAYMENT_STARTED',
   totalChanged: 'BOX_TOTAL_CHANGED',
@@ -313,8 +317,11 @@ export function clearPlanToken(): void {
   }
 }
 
-/** Only the switch and the tab read accept a plan link's token on these routes (plans contract §2.2, §3). */
-const PLAN_TOKEN_PATHS = new Set(['/config', '/me']);
+/**
+ * The routes here that accept a plan link's token (plans contract §2.2, §3): the switch, the tab read, and viewing and
+ * paying one box (`/:id`, `/:id/pay`), which a "turn back on" link may do for the box its Turn back on made.
+ */
+const takesPlanToken = (path: string) => path === '/config' || path === '/me' || /^\/[0-9a-f-]{36}(\/pay)?$/i.test(path);
 
 // ---- the calls -------------------------------------------------------------------------
 
@@ -325,7 +332,7 @@ async function boxFetch<T>(path: string, accessToken: string | null | undefined,
   if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
   const boxToken = getBoxToken();
   if (boxToken) headers['x-box-token'] = boxToken;
-  const planToken = PLAN_TOKEN_PATHS.has(path) ? getPlanToken() : null;
+  const planToken = takesPlanToken(path) ? getPlanToken() : null;
   if (planToken) headers['x-plan-token'] = planToken;
   if (init.body !== undefined) headers['Content-Type'] = 'application/json';
 
@@ -356,6 +363,9 @@ export const subscriptionBoxesApi = {
   },
 
   mine: (accessToken: string | null | undefined) => boxFetch<MyBoxes>('/me', accessToken),
+
+  /** One box. Through a "turn back on" link (no sign-in): only the box its Turn back on made. */
+  one: (accessToken: string | null | undefined, boxId: string) => boxFetch<Box>(`/${boxId}`, accessToken),
 
   pay: (accessToken: string | null | undefined, boxId: string, expectedTotalKobo?: number) =>
     boxFetch<PayResult>(`/${boxId}/pay`, accessToken, { method: 'POST', body: expectedTotalKobo === undefined ? {} : { expectedTotalKobo } }),
