@@ -20,11 +20,12 @@ import { PlanHeaderLine, PlanStateCard, SubscribeToMoreLink, TrackingBanner } fr
 import { EYEBROW_DARK } from "@/components/plans/kit";
 import { ChangeBasketSheet } from "@/components/plan-setup/ChangeBasketSheet";
 import { TopUpCard } from "@/components/plan-setup/PlanConfirmStep";
-import { isPlanItem, plansApi, type BasketView, type PackLineInput, type PlanItem, type PlanTabView } from "@/lib/plans";
+import { isPlanItem, plansApi, type BasketView, type PackLineInput, type PlanItem, type PlanTabView, type RunningLowInput } from "@/lib/plans";
 import { cn } from "@/lib/utils";
 import { SubscribedItemCard } from "./SubscribedItemCard";
 import { PlanSwitchSheet } from "./PlanSwitchSheet";
 import { ResumeDrawer } from "./ResumeDrawer";
+import { RunningLowSheet } from "./RunningLowSheet";
 
 /** Which link she came in by, when she came from a message. */
 export type LinkAction = "pay" | "edit" | "open" | "resume";
@@ -94,6 +95,7 @@ export function SubscriptionTab({
   const [resumeOpen, setResumeOpen] = useState(false);
   const [switchOpen, setSwitchOpen] = useState(false);
   const [basketOpen, setBasketOpen] = useState(false);
+  const [lowOpen, setLowOpen] = useState(false);
   const [linkHandled, setLinkHandled] = useState(false);
 
   const boxes = useMemo(() => (data?.boxes ?? []).filter((b) => LIVE.has(b.status) || b.status === "skipped"), [data]);
@@ -128,7 +130,8 @@ export function SubscriptionTab({
     }
   };
 
-  const pay = async (box: Box) => {
+  /** Pay a box with the existing pay: a plan's box, or the one Running low? or Turn back on just made. */
+  const pay = async (box: Pick<Box, "id" | "totalKobo">) => {
     setBusy(true);
     try {
       const result = await act(() => subscriptionBoxesApi.pay(accessToken, box.id, box.totalKobo ?? undefined), { quiet: true });
@@ -230,6 +233,8 @@ export function SubscriptionTab({
       : null;
   // A top-up proposed after her count waits for her answer here (AC 22a, contract assumption 21); none while an estimate.
   const proposedTopUp = canSwitch && next?.kind === "basket" && !next.estimate && next.topUp?.status === "proposed" ? next.topUp : null;
+  // Running low? (AC 27): her items that can be topped up now, from the plan's next card (active or counting).
+  const lowItems = planItems.filter((i) => i.status === "active" && i.plan.usageMode === "usage" && i.plan.dailyUse !== null);
   const planCard = !plan
     ? null
     : plan.screen === "empty" && empty
@@ -283,6 +288,19 @@ export function SubscriptionTab({
         for (const save of saves) await plansApi.setBasket(accessToken, save.id, save.input);
       }));
     if (saved) setBasketOpen(false);
+  };
+
+  /**
+   * Running low? (AC 27): make the earliest delivery for what she picked, then pay it with the box's own Pay now
+   * (contract §7). The sheet closes once the delivery is made.
+   */
+  const runningLow = async (input: RunningLowInput) => {
+    setBusy(true);
+    const made = await act(() => plansApi.runningLow(accessToken, input)).finally(() => setBusy(false));
+    if (!made.ok) return false;
+    setLowOpen(false);
+    await pay({ id: made.value.boxId, totalKobo: made.value.totalKobo });
+    return true;
   };
 
   /** Start shopping for this order: what she picks in the shop goes to it, not to her cart. */
@@ -339,6 +357,7 @@ export function SubscriptionTab({
                 if (box) addExtras(box);
               }}
               onRemoveExtra={(boxId, lineId) => void run(() => subscriptionBoxesApi.removeExtra(accessToken, boxId, lineId))}
+              onRunningLow={lowItems.length > 0 ? () => setLowOpen(true) : undefined}
               onRemindTopUp={(i) => void run(() => plansApi.setBasket(accessToken, i.id, { lines: (i.plan.basket?.lines ?? []).map(({ variantId, quantity }) => ({ variantId, quantity })), remindTopUp: true }))}
               confirmPollStopped={tab.confirmPollStopped}
             />
@@ -474,6 +493,17 @@ export function SubscriptionTab({
           busy={busy}
           preview={(input) => plansApi.previewChange(accessToken, input)}
           onSave={(input) => run(() => plansApi.change(accessToken, input))}
+        />
+      )}
+
+      {plan && lowItems.length > 0 && (
+        <RunningLowSheet
+          open={lowOpen}
+          onClose={() => setLowOpen(false)}
+          items={lowItems}
+          preview={(input) => plansApi.previewRunningLow(accessToken, input)}
+          onPay={runningLow}
+          busy={busy}
         />
       )}
 

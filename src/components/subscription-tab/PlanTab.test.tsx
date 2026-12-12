@@ -190,9 +190,9 @@ describe("the next basket, once a month (AC 18, 20, 22a; design monthly, extras,
     expect(within(contents).getByText("Wipes · 2 × Multipack + 2 × Single pack")).toBeInTheDocument();
     expect(within(card).getByText("Top-up Mon 21 Dec").parentElement).toHaveTextContent("Top-up Mon 21 Dec · 1 × Small pack · reminder Fri 18 Dec");
     expect(within(card).getByText("Reminder Wed 23 Dec.")).toBeInTheDocument();
-    // No box yet: nothing to add extras to (contract assumption 28), and Running low? waits for its sheet.
+    // No box yet: nothing to add extras to (contract assumption 28); Running low? is there (AC 27).
     expect(within(card).queryByRole("button", { name: /Add to this basket/ })).toBeNull();
-    expect(within(card).queryByRole("button", { name: /Running low/ })).toBeNull();
+    expect(within(card).getByRole("button", { name: /Running low/ })).toBeInTheDocument();
   });
 
   it("a paid top-up says paid", async () => {

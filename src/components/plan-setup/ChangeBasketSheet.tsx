@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useSettled } from "@/hooks/useSettled";
 import { useQueries } from "@tanstack/react-query";
 import { Check, Minus, Plus } from "lucide-react";
 import { PlanThumb } from "@/components/plans/kit";
@@ -29,8 +30,8 @@ function overridesFrom(basket: BasketView, draft: Draft): Record<string, PackLin
   );
 }
 
-/** A pack's quantity: minus, the number, plus. */
-function PackStepper({ label, sub, value, onChange }: { label: string; sub: string; value: number; onChange: (n: number) => void }) {
+/** A pack's quantity: minus, the number, plus (also the Running low sheet's). */
+export function PackStepper({ label, sub, value, onChange }: { label: string; sub: string; value: number; onChange: (n: number) => void }) {
   return (
     <div className="flex items-center gap-3 py-2.5">
       <span className="min-w-0 flex-1">
@@ -50,15 +51,6 @@ function PackStepper({ label, sub, value, onChange }: { label: string; sub: stri
   );
 }
 
-/** The draft, a moment after she stops tapping: what the server is asked about. */
-function useSettled<T>(value: T, ms: number): T {
-  const [settled, setSettled] = useState(value);
-  useEffect(() => {
-    const timer = setTimeout(() => setSettled(value), ms);
-    return () => clearTimeout(timer);
-  }, [value, ms]);
-  return settled;
-}
 
 const linesOf = (quantities: Record<string, number> | undefined): PackLineInput[] => Object.entries(quantities ?? {}).map(([variantId, quantity]) => ({ variantId, quantity }));
 

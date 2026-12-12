@@ -24,6 +24,7 @@ function friendlyMessage(error: unknown): string {
     if (error.code === PLAN_CODES.topUpPaid) return "That top-up is already paid, so it can't change.";
     if (error.code === PLAN_CODES.undoExpired) return "It's too late to undo that now.";
     if (error.code === PLAN_CODES.noTopUp) return "There's no top-up to decide on now.";
+    if (error.code === PLAN_CODES.basketEmpty) return "Add at least one pack.";
     // A basket whose order she has started paying can no longer change (an existing box code, on a plan route).
     if (error.code === BOX_CODES.paymentStarted) return "This order can no longer be changed.";
     return error.message;
