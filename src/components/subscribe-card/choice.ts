@@ -10,9 +10,6 @@ export interface SubscribeChoice {
   firstDate?: string;
 }
 
-/** The small uppercase label over a group on the Subscribe screens: "RENEWAL FREQUENCY", "FIRST RENEWAL". */
-export const EYEBROW = "text-[10.5px] font-semibold uppercase leading-[14px] tracking-[0.16em] text-shop-muted";
-
 /** How far ahead the first renewal may be (the server's limit is the same 26 weeks). */
 export const FIRST_RENEWAL_MAX_DAYS = 26 * 7;
 

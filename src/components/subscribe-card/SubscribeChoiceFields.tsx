@@ -3,7 +3,8 @@ import { RenewalFrequencyPicker } from "@/components/subscription-tab/RenewalFre
 import { addDaysYmd, isYmd, lagosToday } from "@/lib/lagosDay";
 import { nextDue } from "@/lib/renewalFrequency";
 import { formatDay, type RenewalFrequency } from "@/lib/subscriptionBoxes";
-import { EYEBROW, FIRST_RENEWAL_MAX_DAYS, type SubscribeChoice } from "./choice";
+import { EYEBROW } from "@/components/plans/kit";
+import { FIRST_RENEWAL_MAX_DAYS, type SubscribeChoice } from "./choice";
 
 interface Props {
   value: SubscribeChoice;

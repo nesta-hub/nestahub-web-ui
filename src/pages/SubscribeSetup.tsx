@@ -5,7 +5,8 @@ import { ArrowLeft, ArrowRight, Bell, Check, RefreshCw, Wallet } from "lucide-re
 import { toast } from "sonner";
 import { SignInForm } from "@/components/auth/SignInForm";
 import { Layout } from "@/components/layout";
-import { EYEBROW, startingChoice, type SubscribeChoice } from "@/components/subscribe-card/choice";
+import { EYEBROW } from "@/components/plans/kit";
+import { startingChoice, type SubscribeChoice } from "@/components/subscribe-card/choice";
 import { SubscribeChoiceFields } from "@/components/subscribe-card/SubscribeChoiceFields";
 import { namesOf } from "@/components/subscribe-offer/offerText";
 import { BottomSheet } from "@/components/subscription-tab/BottomSheet";

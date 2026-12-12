@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { Bell, Check, Undo2 } from "lucide-react";
-import { EYEBROW } from "@/components/subscribe-card/choice";
-import { CARD, EstimatePill, PlanThumb } from "@/components/plans/kit";
+import { CARD, EYEBROW, EstimatePill, PlanThumb } from "@/components/plans/kit";
 import { FOCUS_RING } from "@/components/subscription-tab/a11y";
 import { daysBetween } from "@/lib/planMaths";
 import {

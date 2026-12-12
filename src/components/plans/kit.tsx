@@ -14,7 +14,12 @@ export const CARD = "rounded-3xl bg-white shadow-[0_12px_28px_-12px_rgba(51,38,2
 export const SAGE = "relative overflow-hidden rounded-[28px] bg-[#DDE3DA] shadow-[0_10px_24px_-14px_rgba(51,38,28,0.4)]";
 /** The white-on-sage chip at the top of a card ("NEXT BASKET"). */
 export const CHIP = "inline-block rounded-full bg-white/70 px-[9px] py-[3px] text-[9.5px] font-bold leading-3 tracking-[0.14em] text-[#46564A]";
-/** The small caps label (the same as the setup page's `EYEBROW`, in the tab's darker brown). */
+/**
+ * The small uppercase label over a group: "YOUR PROPOSED BASKET", "RENEWAL FREQUENCY". Shared by the plan screens and
+ * the legacy Subscribe card (moved here from `subscribe-card/choice`, so that folder can go in the P5 cleanup).
+ */
+export const EYEBROW = "text-[10.5px] font-semibold uppercase leading-[14px] tracking-[0.16em] text-shop-muted";
+/** The small caps label (the same as `EYEBROW`, in the tab's darker brown). */
 export const EYEBROW_DARK = "text-[10.5px] font-semibold uppercase leading-[14px] tracking-[0.16em] text-[#6B5F55]";
 
 /** A product picture on its plain tile; the tile alone when there is no picture. */

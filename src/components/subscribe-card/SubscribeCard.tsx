@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Bell, RefreshCw, Wallet } from "lucide-react";
 import { formatPrice } from "@/lib/api";
-import { EYEBROW, startingChoice, type SubscribeChoice } from "./choice";
+import { EYEBROW } from "@/components/plans/kit";
+import { startingChoice, type SubscribeChoice } from "./choice";
 import { SubscribeChoiceFields } from "./SubscribeChoiceFields";
 
 interface Props {
