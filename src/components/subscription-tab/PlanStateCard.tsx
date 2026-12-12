@@ -2,7 +2,7 @@ import { Link } from "react-router-dom";
 import { AlertCircle, Plus, RefreshCw, Timer } from "lucide-react";
 import { CARD, CHIP, EYEBROW_DARK, PlanThumb, SAGE } from "@/components/plans/kit";
 import { plusDays } from "@/lib/planMaths";
-import { hourText, monthlyDayText, type PlanTabView } from "@/lib/plans";
+import { hourText, kindsWords, monthlyDayText, type PlanItem, type PlanTabView } from "@/lib/plans";
 import { brandedName, formatDay } from "@/lib/subscriptionBoxes";
 import { cn } from "@/lib/utils";
 import { FOCUS_RING } from "./a11y";
@@ -118,6 +118,36 @@ function UnfinishedPlan() {
   );
 }
 
+/**
+ * Moved over at release on a Fixed schedule (AC 39, 40): her old dates and packs carry on until she answers two
+ * questions, which turns it into a usage plan (setup mode fixed_count: `/subscriptions/setup` with no order).
+ */
+function FixedPlan({ items }: { items: PlanItem[] }) {
+  const kinds = [...new Set(items.map((i) => i.plan.kind))];
+  const last = kinds.length === 1 && kinds[0] === "formula" ? "lasts" : "last";
+  const soonest = [...items].filter((i) => i.nextDue).sort((a, b) => (a.nextDue as string).localeCompare(b.nextDue as string))[0];
+  const until = soonest ? `Until then: ${soonest.frequencyLabel.charAt(0).toLowerCase()}${soonest.frequencyLabel.slice(1)}, next ${formatDay(soonest.nextDue as string)}.` : null;
+  return (
+    <section id="plan" className={cn(SAGE, "p-5")} aria-label="Fixed schedule">
+      <div className="relative">
+        <span className={CHIP}>FIXED SCHEDULE</span>
+        <h2 className="mt-2 text-[22px] font-bold leading-7 tracking-[-0.02em] text-shop-ink">Make your dates fit your baby</h2>
+        <p className="mt-1 text-[14px] leading-5 text-[#34443A]">
+          Two quick questions about your baby help us{" "}
+          <b className="text-shop-ink">
+            estimate properly how long your {kindsWords(kinds)} {last}
+          </b>
+          .
+        </p>
+        <Link to="/subscriptions/setup" className={cn("mt-4 flex h-12 items-center justify-center rounded-[24px] bg-shop-cta text-[14px] font-bold text-shop-cream hover:bg-shop-cta-hover", FOCUS_RING)}>
+          Answer 2 quick questions
+        </Link>
+        {until && <p className="mt-2 text-center text-[12.5px] text-[#34443A]">{until}</p>}
+      </div>
+    </section>
+  );
+}
+
 /** Reading her plan (design `loading`). */
 function LoadingPlan() {
   return (
@@ -142,12 +172,17 @@ function PlanError({ onRetry }: { onRetry?: () => void }) {
   );
 }
 
-type Variant = "empty" | "unfinished" | "loading" | "error";
+/** A stopped plan is shown as no plan (contract §6.1): she can set one up again. */
+type Variant = "empty" | "stopped" | "unfinished" | "fixed" | "loading" | "error";
 
-/** The plan's card at the top of the tab, by state. */
-export function PlanStateCard({ variant, plan, onRetry }: { variant: Variant; plan?: PlanTabView; onRetry?: () => void }) {
+/**
+ * The plan's card at the top of the tab, by state. An active or counting plan's card is the next basket or delivery
+ * (`PlanNextCard`), which also says "Enough until" (D6) and when a basket is below what she needs (AC 22d).
+ */
+export function PlanStateCard({ variant, plan, items = [], onRetry }: { variant: Variant; plan?: PlanTabView; items?: PlanItem[]; onRetry?: () => void }) {
   if (variant === "loading") return <LoadingPlan />;
   if (variant === "error" || !plan) return <PlanError onRetry={onRetry} />;
-  if (variant === "empty") return <EmptyPlan plan={plan} />;
+  if (variant === "empty" || variant === "stopped") return <EmptyPlan plan={plan} />;
+  if (variant === "fixed") return <FixedPlan items={items} />;
   return <UnfinishedPlan />;
 }

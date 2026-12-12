@@ -271,7 +271,14 @@ export function SubscriptionTab({
             </button>
           </div>
         ) : plan && planCard === "empty" ? (
-          <PlanStateCard variant="empty" plan={plan} />
+          <PlanStateCard variant={plan.state === "stopped" || plan.state === "stopped_staff" ? "stopped" : "empty"} plan={plan} />
+        ) : plan && planCard === "fixed" ? (
+          <>
+            <PlanStateCard variant="fixed" plan={plan} items={planItems} />
+            {/* Her fixed-schedule orders are today's boxes: the card to pay or change one stays as it is. */}
+            {orderCards.length > 0 && <div className="mt-4 space-y-4">{orderCards.length === 1 ? orderCard(orderCards[0]) : <OrderCarousel>{orderCards.map(orderCard)}</OrderCarousel>}</div>}
+            <PlanItems items={planItems} legacy={legacyItems} plan={plan} onOpen={setItemId} />
+          </>
         ) : plan && planCard === "unfinished" && empty ? (
           <PlanStateCard variant="unfinished" plan={plan} />
         ) : plan && (planCard === "tracking" || planCard === "active") ? (

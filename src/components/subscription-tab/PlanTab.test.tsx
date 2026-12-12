@@ -4,7 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlanDelivery, PlanTabView } from "@/lib/plans";
 import type { Box, MyBoxes } from "@/lib/subscriptionBoxes";
-import { LARGE, TODAY, activeMonthly, monthlyPreview, runoutPreview, tabItem, tabPlanItem, tabWipesItem, tabWipesPlanItem } from "@/test/planFixtures";
+import { LARGE, SMALL, TODAY, activeMonthly, packLine, monthlyPreview, runoutPreview, tabItem, tabPlanItem, tabWipesItem, tabWipesPlanItem } from "@/test/planFixtures";
 import { SubscriptionTab } from "./SubscriptionTab";
 
 /**
@@ -393,5 +393,77 @@ describe("an item's sheet (AC 35, 37; design item, usage, stop)", () => {
     fireEvent.click(sheet.getByRole("button", { name: "Stop diapers" }));
     expect(await screen.findByRole("heading", { name: "Never run out" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Choose products" })).toBeInTheDocument();
+  });
+});
+
+describe("plan states (spec §5.2 Tab states; contract §6.1)", () => {
+  it("fixed schedule (AC 39, 40): Make your dates fit your baby, Answer 2 quick questions (setup, fixed count), her old dates; no Change", async () => {
+    const fixedItem = (over: Parameters<typeof tabItem>[0]) => ({ ...over, nextDue: "2026-12-14", plan: { ...(over?.plan ?? tabPlanItem()), usageMode: "fixed" as const, usageSource: "fixed" as const, dailyUse: null, next: null, basket: null } });
+    show(
+      tab(activeMonthly({ state: "fixed", screen: "fixed", next: null }), {
+        items: [tabItem(fixedItem({ quantity: 2 })), tabWipesItem(fixedItem({ quantity: 1, unitPriceKobo: 620_000, plan: tabWipesPlanItem() }))],
+      }),
+    );
+    const card = await screen.findByRole("region", { name: "Fixed schedule" });
+    expect(within(card).getByText("FIXED SCHEDULE")).toBeInTheDocument();
+    expect(within(card).getByRole("heading", { name: "Make your dates fit your baby" })).toBeInTheDocument();
+    expect(card).toHaveTextContent("Two quick questions about your baby help us estimate properly how long your diapers & wipes last.");
+    expect(within(card).getByRole("link", { name: "Answer 2 quick questions" })).toHaveAttribute("href", "/subscriptions/setup");
+    expect(within(card).getByText("Until then: every 4 weeks, next Mon 14 Dec.")).toBeInTheDocument();
+    expect(screen.getByText("Fixed schedule", { selector: "span" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Change" })).toBeNull();
+
+    // Her items keep their packs and dates.
+    const items = screen.getByRole("list", { name: "Your plan items" });
+    expect(within(items).getByText("2 × Large pack")).toBeInTheDocument();
+    expect(within(items).getByText("₦35,200")).toBeInTheDocument();
+    expect(within(items).getByText("1 × Multipack")).toBeInTheDocument();
+    expect(within(items).getAllByText("Delivery Mon 14 Dec")).toHaveLength(2);
+
+    // Her sheet: the schedule, no usage to type.
+    fireEvent.click(within(items).getByRole("button", { name: "Manage Kisskids Diapers" }));
+    const sheet = within(await screen.findByRole("dialog"));
+    expect(sheet.getByText("Every 4 weeks, next Mon 14 Dec")).toBeInTheDocument();
+    expect(sheet.queryByRole("button", { name: /Usage/ })).toBeNull();
+  });
+
+  it("a fixed schedule's box that asks to be paid keeps today's order card", async () => {
+    const asked = basketBox({ id: "bf", deliveryDate: "2026-12-14", totalKobo: 4_140_000 });
+    show(tab(activeMonthly({ state: "fixed", screen: "fixed", next: null }), { boxes: [asked], items: [tabItem({ plan: { ...tabPlanItem(), usageMode: "fixed", next: null, basket: null } })] }));
+    expect(await screen.findByRole("region", { name: "Fixed schedule" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Pay now/ })).toBeInTheDocument();
+  });
+
+  it("a basket cut below what she needs (AC 22d): runs out, days short, and Remind me for a top-up", async () => {
+    const short = tabPlanItem({
+      basket: { ...tabPlanItem().basket!, lines: [packLine(LARGE, 2), packLine(SMALL, 0)], overridden: true, coversTo: "2027-01-19", shortDays: 7 },
+    });
+    show(tab(activeMonthly(), { items: [tabItem({ plan: short }), tabWipesItem()] }));
+    const card = await screen.findByRole("region", { name: "Next basket" });
+    const notice = within(card).getByText("Diapers run out Tue 19 Jan · 7 days short of 26 Jan").parentElement as HTMLElement;
+    fireEvent.click(within(notice).getByRole("button", { name: "Remind me for a top-up" }));
+    await waitFor(() =>
+      expect(plans.setBasket).toHaveBeenCalledWith("tok", "s1", {
+        lines: [
+          { variantId: LARGE.variantId, quantity: 2 },
+          { variantId: SMALL.variantId, quantity: 0 },
+        ],
+        remindTopUp: true,
+      }),
+    );
+  });
+
+  it("below need with the top-up reminder already set: says when", async () => {
+    const short = tabPlanItem({ basket: { ...tabPlanItem().basket!, overridden: true, coversTo: "2027-01-19", shortDays: 7, topupReminderDate: "2027-01-12" } });
+    show(tab(activeMonthly(), { items: [tabItem({ plan: short }), tabWipesItem()] }));
+    expect(await screen.findByText("Top-up reminder Tue 12 Jan.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Remind me for a top-up" })).toBeNull();
+  });
+
+  it.each(["stopped", "stopped_staff"] as const)("%s: shown as no plan, with the way to set one up again", async (state) => {
+    show({ boxes: [], items: [], defaultDelivery: null, plan: activeMonthly({ state, screen: "empty", next: null, empty: { fromLastOrder: [], orderNumber: null } }) });
+    expect(await screen.findByRole("heading", { name: "Never run out" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Choose products" })).toHaveAttribute("href", "/subscriptions/add");
+    expect(screen.queryByRole("button", { name: "Change" })).toBeNull();
   });
 });
