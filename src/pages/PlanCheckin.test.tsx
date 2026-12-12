@@ -174,6 +174,15 @@ describe("answered, closed and invalid links", () => {
     expect(token.clearPlan).toHaveBeenCalled();
   });
 
+  it("a link that expired since the page opened (401 on the answer): the expired message, never the form again", async () => {
+    api.checkin.answer.mockRejectedValue(new PlanApiError("Link invalid", 401, "PLAN_LINK_INVALID"));
+    show("still_right");
+    fireEvent.click(await screen.findByRole("button", { name: "Yes, still right" }));
+    expect(await screen.findByRole("heading", { name: "This link has expired" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Yes, still right" })).toBeNull();
+    expect(api.checkin.answer).toHaveBeenCalledTimes(1);
+  });
+
   it("answered elsewhere since the page opened (409 PLAN_CHECKIN_ANSWERED): the answered message", async () => {
     api.checkin.answer.mockRejectedValue(new PlanApiError("Already answered", 409, "PLAN_CHECKIN_ANSWERED", { code: "PLAN_CHECKIN_ANSWERED", answeredWith: "still_right" }));
     show("still_right");
