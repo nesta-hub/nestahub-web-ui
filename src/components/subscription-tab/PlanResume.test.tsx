@@ -13,7 +13,7 @@ import { SubscriptionTab, type LinkAction } from "./SubscriptionTab";
  * planned. The plan's resume link opens the tab with the sheet.
  */
 
-const api = vi.hoisted(() => ({ mine: vi.fn(), pay: vi.fn(), resume: vi.fn() }));
+const api = vi.hoisted(() => ({ mine: vi.fn(), one: vi.fn(), pay: vi.fn(), resume: vi.fn() }));
 const plans = vi.hoisted(() => ({ resume: vi.fn() }));
 vi.mock("@/lib/subscriptionBoxes", async (original) => ({ ...(await original<typeof import("@/lib/subscriptionBoxes")>()), subscriptionBoxesApi: api }));
 vi.mock("@/lib/plans", async (original) => ({ ...(await original<typeof import("@/lib/plans")>()), plansApi: plans }));
@@ -70,6 +70,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   plans.resume.mockResolvedValue(resumed());
   api.pay.mockResolvedValue({ orderNumber: "NST-8", totalKobo: 4_910_000, claimToken: null });
+  api.one.mockResolvedValue({ id: "b8", totalKobo: 4_910_000 });
 });
 
 describe("a paused plan (AC 34)", () => {
@@ -106,8 +107,12 @@ describe("a paused plan (AC 34)", () => {
     const done = await screen.findByRole("dialog", { name: "Your plan is back on" });
     expect(within(done).getByText("When it runs out · about 8 diapers a day")).toBeInTheDocument();
     expect(within(done).getByRole("status")).toHaveTextContent("Next delivery: Tue 8 Dec");
-    expect(within(done).getByRole("status")).toHaveTextContent("Your diapers run out about Fri 11 Dec. Pay by 12:00 tomorrow to keep Tue 8 Dec.");
+    expect(within(done).getByRole("status")).toHaveTextContent(
+      "Your diapers run out about Fri 11 Dec. Pay by 12:00 tomorrow to keep Tue 8 Dec. 2 large packs of diapers and 2 multipacks of wipes.",
+    );
     expect(within(done).getByText(/Not needed after all\? Just don't pay/)).toBeInTheDocument();
+    // The box it made is read as it stands, for the total Pay now pays.
+    expect(api.one).toHaveBeenCalledWith("tok", "b8");
     fireEvent.click(within(done).getByRole("button", { name: "Pay now · ₦49,100" }));
     await waitFor(() => expect(api.pay).toHaveBeenCalledWith("tok", "b8", 4_910_000));
     expect(await screen.findByText("pay screen NST-8 4910000")).toBeInTheDocument();
@@ -152,6 +157,61 @@ describe("a paused plan (AC 34)", () => {
     expect(within(done).queryByRole("button", { name: /Pay now/ })).toBeNull();
     fireEvent.click(within(done).getByRole("button", { name: "Done" }));
     expect(api.pay).not.toHaveBeenCalled();
+    expect(api.one).not.toHaveBeenCalled();
+  });
+
+  /** Turn back on, About a week, to the done step. */
+  const turnOnToDone = async () => {
+    fireEvent.click(await screen.findByRole("button", { name: "Turn back on" }));
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Still about 8 a day?" })).getByRole("button", { name: "Yes, about 8" }));
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "How much is left?" })).getByRole("button", { name: "Turn my plan back on" }));
+    return screen.findByRole("dialog", { name: "Your plan is back on" });
+  };
+
+  it("Pay now shows and pays the total of the box it made as it stands now", async () => {
+    api.one.mockResolvedValue({ id: "b8", totalKobo: 5_000_000 });
+    show(pausedPlan(), "turn-on");
+    await screen.findByRole("dialog", { name: "Still about 8 a day?" });
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Yes, about 8" }));
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "How much is left?" })).getByRole("button", { name: "Turn my plan back on" }));
+    const done = await screen.findByRole("dialog", { name: "Your plan is back on" });
+    fireEvent.click(within(done).getByRole("button", { name: "Pay now · ₦50,000" }));
+    await waitFor(() => expect(api.pay).toHaveBeenCalledWith("tok", "b8", 5_000_000));
+  });
+
+  it("a box that cannot be read keeps the total turning back on gave", async () => {
+    api.one.mockRejectedValue(new Error("offline"));
+    show();
+    const done = await turnOnToDone();
+    expect(within(done).getByRole("button", { name: "Pay now · ₦49,100" })).toBeInTheDocument();
+  });
+
+  it("one kind of pack shared by two items is not named with a kind", async () => {
+    plans.resume.mockResolvedValue(resumed({ packs: [{ label: "Large pack", quantity: 1 }, { label: "Single pack", quantity: 3 }] }));
+    const both = [tabItem({ plan: tabPlanItem({ next: null, basket: null }) }), tabWipesItem({ plan: tabWipesPlanItem({ next: null, basket: null, packs: [{ ...tabWipesPlanItem().packs[0], packLabel: "Large pack" }] }) })];
+    api.mine.mockResolvedValue({ boxes: [], items: both, defaultDelivery: null, plan: pausedPlan() });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <SubscriptionTab plans />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    const done = await turnOnToDone();
+    expect(within(done).getByRole("status")).toHaveTextContent("1 large pack and 3 single packs.");
+  });
+
+  it("through the link, a box with nowhere to deliver says so rather than opening a sheet the link cannot use", async () => {
+    const { BoxApiError } = await import("@/lib/subscriptionBoxes");
+    api.pay.mockRejectedValue(new BoxApiError("Tell us where to deliver first", 409, "BOX_NEEDS_DELIVERY"));
+    show(pausedPlan(), "turn-on");
+    await screen.findByRole("dialog", { name: "Still about 8 a day?" });
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Yes, about 8" }));
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "How much is left?" })).getByRole("button", { name: "Turn my plan back on" }));
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Your plan is back on" })).getByRole("button", { name: /Pay now/ }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Tell us where to deliver first"));
+    expect(screen.queryByRole("dialog", { name: /Change/ })).toBeNull();
   });
 
   it("a refused turn-on (the plan changed meanwhile) stays on the question and says so", async () => {

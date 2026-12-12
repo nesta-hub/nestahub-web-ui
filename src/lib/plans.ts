@@ -774,6 +774,18 @@ export function payByWords(iso: Iso, today: Ymd): string {
   return `${time} ${weekday} ${dd} ${MONTH_NAMES[mm - 1]}`;
 }
 
+/** "2 large packs", "1 small pack", "2 multipacks": a count of one pack, as a sentence says it. */
+export function packCountWords({ label, quantity }: PackCount): string {
+  // "Large pack" reads "large pack" mid-sentence; a label that starts otherwise ("900 g tin", "NAN tin") stays as it is.
+  const name = /^[A-Z][a-z]/.test(label) ? label[0].toLowerCase() + label.slice(1) : label;
+  return `${quantity} ${quantity === 1 || /s$/i.test(name) ? name : `${name}s`}`;
+}
+
+/** "a", "a and b", "a, b and c". */
+export function andList(words: readonly string[]): string {
+  return words.length <= 1 ? (words[0] ?? '') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`;
+}
+
 /** "3 × Large pack + 1 × Small pack" for the packs of one item. Packs with none are left out. */
 export function packsText(lines: readonly Pick<PackLine, 'quantity' | 'packLabel'>[]): string {
   return lines

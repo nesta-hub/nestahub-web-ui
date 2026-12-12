@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { PlanApiError, captionFor, clearPlanToken, dayMonth, getPlanToken, hourText, monthlyDayText, ordinal, packsText, plansApi, setPlanToken, type PlanKind } from './plans';
+import { PlanApiError, andList, captionFor, clearPlanToken, dayMonth, getPlanToken, hourText, monthlyDayText, ordinal, packCountWords, packsText, plansApi, setPlanToken, type PlanKind } from './plans';
 
 describe('captionFor: the card is tagged by what she bought (AC 1)', () => {
   it.each<[PlanKind[], string]>([
@@ -96,5 +96,25 @@ describe('plansApi', () => {
     expect(sessionStorage.getItem('nesta_plan_token')).toBe('t');
     clearPlanToken();
     expect(getPlanToken()).toBeNull();
+  });
+});
+
+describe('packs in a sentence (the resume and count results)', () => {
+  it.each([
+    [{ label: 'Large pack', quantity: 2 }, '2 large packs'],
+    [{ label: 'Small pack', quantity: 1 }, '1 small pack'],
+    [{ label: 'Multipack', quantity: 2 }, '2 multipacks'],
+    [{ label: '900 g tin', quantity: 2 }, '2 900 g tins'],
+    [{ label: '80 wipes', quantity: 3 }, '3 80 wipes'],
+    [{ label: 'NAN tin', quantity: 1 }, '1 NAN tin'],
+  ])('%o reads "%s"', (pack, words) => {
+    expect(packCountWords(pack)).toBe(words);
+  });
+
+  it('joins with commas and a last "and"', () => {
+    expect(andList([])).toBe('');
+    expect(andList(['a'])).toBe('a');
+    expect(andList(['a', 'b'])).toBe('a and b');
+    expect(andList(['a', 'b', 'c'])).toBe('a, b and c');
   });
 });

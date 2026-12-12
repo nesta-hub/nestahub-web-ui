@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Choice } from "@/components/plans/kit";
-import { kindName, LEFT_LABEL, payByWords, type LeftAnswer, type PlanItem, type PlanTabView, type ResumeInput, type ResumeResult } from "@/lib/plans";
+import { andList, kindName, LEFT_LABEL, packCountWords, payByWords, type LeftAnswer, type PackCount, type PlanItem, type PlanTabView, type ResumeInput, type ResumeResult } from "@/lib/plans";
 import { brandedName, formatDay, type SubscribedItem } from "@/lib/subscriptionBoxes";
 import { shortFrequency } from "@/lib/renewalFrequency";
 import { formatKobo } from "@/utils/wallet";
@@ -30,6 +30,21 @@ const LEFT_OPTIONS: ReadonlyArray<{ key: LeftAnswer; sub: string }> = [
 /** "8", or "108 g" for formula (counted in grams). */
 const perDay = (item: PlanItem) => `${Math.round(item.plan.dailyUse ?? 0)}${item.plan.kind === "formula" ? " g" : ""}`;
 
+/**
+ * "2 large packs of diapers and 2 multipacks of wipes." (design `resume-done`): the packs in the delivery it planned.
+ * The api adds them up by pack label, so a pack is named with its kind when only one of her items comes in it.
+ */
+function packsSentence(packs: readonly PackCount[], items: readonly PlanItem[]): string | null {
+  const words = packs
+    .filter((p) => p.quantity > 0)
+    .map((p) => {
+      const kinds = [...new Set(items.filter((i) => i.plan.packs.some((k) => k.packLabel === p.label)).map((i) => kindName(i.plan.kind)))];
+      const text = packCountWords(p);
+      return kinds.length === 1 && !text.toLowerCase().includes(kinds[0]) ? `${text} of ${kinds[0]}` : text;
+    });
+  return words.length ? `${andList(words)}.` : null;
+}
+
 /** What turning back on planned, in her words (design `resume-done`). */
 function planned(result: ResumeResult, left: LeftAnswer, items: PlanItem[], today: string): { title: string; body: string } {
   const { delivery } = result;
@@ -41,6 +56,8 @@ function planned(result: ResumeResult, left: LeftAnswer, items: PlanItem[], toda
   if (left !== "out" && first && firstItem) parts.push(`Your ${kindName(firstItem.plan.kind)} run out about ${formatDay(first.runOutDate)}.`);
   if (result.payLink === "now" && delivery.payBy) parts.push(`Pay by ${payByWords(delivery.payBy, today)} to keep ${formatDay(delivery.date)}.`);
   else if (result.reminderDate) parts.push(`We'll remind you on ${formatDay(result.reminderDate)} to pay.`);
+  const packs = packsSentence(result.packs, items);
+  if (packs) parts.push(packs);
   return { title, body: parts.join(" ") };
 }
 

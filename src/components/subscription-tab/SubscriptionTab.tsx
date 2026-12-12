@@ -148,6 +148,9 @@ export function SubscriptionTab({
       const err = result.error;
       if (err instanceof BoxApiError && err.code === BOX_CODES.totalChanged) toast.error("The price has changed. Please check the new total, then tap Pay now.");
       else if (err instanceof BoxApiError && err.code === BOX_CODES.payByPassed) toast.error(PAY_BY_PASSED_MESSAGE);
+      // Where it goes is changed on the box's own sheet. Through a turn-back-on link the tab has no boxes to open (and
+      // changing where it goes needs sign-in), so the answer is said instead.
+      else if (err instanceof BoxApiError && (err.code === BOX_CODES.needsDelivery || err.code === BOX_CODES.deliveryChanged) && !data?.boxes.some((b) => b.id === box.id)) toast.error(err.message);
       else if (err instanceof BoxApiError && err.code === BOX_CODES.needsDelivery) setChanges({ boxId: box.id, startOn: "location" });
       else if (err instanceof BoxApiError && err.code === BOX_CODES.deliveryChanged) {
         toast.error(err.message);
@@ -537,8 +540,17 @@ export function SubscriptionTab({
                 items: planItems,
                 onTurnOn: async (input) => {
                   setBusy(true);
-                  const done = await act(() => plansApi.resume(accessToken, input)).finally(() => setBusy(false));
-                  return done.ok ? done.value : null;
+                  try {
+                    const done = await act(() => plansApi.resume(accessToken, input));
+                    if (!done.ok) return null;
+                    // The box it made, as it stands now: its total is what Pay now shows and pays. A turn-back-on link
+                    // (no sign-in) may read that one box, as the tab it opened has none.
+                    const boxId = done.value.delivery.boxId;
+                    const box = boxId ? await subscriptionBoxesApi.one(accessToken, boxId).catch(() => null) : null;
+                    return box && box.totalKobo !== null ? { ...done.value, totalKobo: box.totalKobo } : done.value;
+                  } finally {
+                    setBusy(false);
+                  }
                 },
                 onPay: (boxId, totalKobo) => {
                   setResume(null);
