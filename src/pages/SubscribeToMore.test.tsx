@@ -15,7 +15,7 @@ const auth = vi.hoisted(() => ({ value: { user: { id: "u1" } as unknown, session
 vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => auth.value }));
 
 const status = vi.hoisted(() => ({ value: "on" as "loading" | "on" | "off" }));
-vi.mock("@/hooks/useSubscribeEnabled", () => ({ useSubscribeStatus: () => status.value, useSubscribeEnabled: () => status.value === "on" }));
+vi.mock("@/hooks/useSubscribeEnabled", () => ({ useSubscribeStatus: () => status.value, useSubscribeEnabled: () => status.value === "on", usePlansStatus: () => "off" }));
 
 // A product's details, by slug. One that is missing did not load.
 const details = vi.hoisted(() => ({ value: {} as Record<string, unknown> }));

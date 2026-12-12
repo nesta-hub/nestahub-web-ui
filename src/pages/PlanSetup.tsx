@@ -85,6 +85,8 @@ const linkButton = cn("mt-5 flex h-12 items-center justify-center rounded-[24px]
 interface Source {
   orderNumber?: string;
   token?: string;
+  /** Products she picked under "Subscribe to more products" (`/subscriptions/add`). */
+  variantIds?: string[];
 }
 
 function initialDay(view: PlanSetupView): { day: DayChoice; otherDay: number | null } {
@@ -92,7 +94,7 @@ function initialDay(view: PlanSetupView): { day: DayChoice; otherDay: number | n
 }
 
 /** The three steps, from what the setup view says (her items, her earlier answers, the typical figures). */
-function SetupSteps({ view, accessToken, leave }: { view: PlanSetupView; accessToken: string | null; leave: () => void }) {
+function SetupSteps({ view, accessToken, leave, firstBack }: { view: PlanSetupView; accessToken: string | null; leave: () => void; firstBack: string }) {
   const queryClient = useQueryClient();
   const added = view.mode === "add";
   // Restart keeps her buyer type and day (AC 13); a fixed schedule keeps the type it had.
@@ -196,7 +198,7 @@ function SetupSteps({ view, accessToken, leave }: { view: PlanSetupView; accessT
 
   return (
     <>
-      <StepHeader step={shownStep} total={total} onBack={back} backLabel={shownStep === 1 ? "Back to your order" : "Back"} viaLink={view.viaLink} />
+      <StepHeader step={shownStep} total={total} onBack={back} backLabel={shownStep === 1 ? firstBack : "Back"} viaLink={view.viaLink} />
       {step === 1 && (
         <BuyerTypeStep
           items={view.items}
@@ -298,26 +300,30 @@ function SetupSteps({ view, accessToken, leave }: { view: PlanSetupView; accessT
 
 // ---------------------------------------------------------------- the page
 
-/** Loads the setup view, and shows what to do when it cannot. */
-function SetupFlow({ source, accessToken }: { source: Source; accessToken: string | null }) {
+/**
+ * Loads the setup view, and shows what to do when it cannot. `onLeave`: where Back on the first step goes (the
+ * products she picked from, for Subscribe to more); by default where she came from.
+ */
+function SetupFlow({ source, accessToken, onLeave }: { source: Source; accessToken: string | null; onLeave?: () => void }) {
   const navigate = useNavigate();
   const location = useLocation();
   const { user, signOut } = useAuth();
   const setup = useQuery({
-    queryKey: ["plan-setup", source.orderNumber ?? null, source.token ?? null, user?.id ?? "link"],
+    queryKey: ["plan-setup", source.orderNumber ?? null, source.token ?? null, source.variantIds?.join(",") ?? null, user?.id ?? "link"],
     queryFn: () => plansApi.setup(accessToken, source),
     retry: false,
     refetchOnWindowFocus: false,
     staleTime: Infinity,
   });
   // Back to where she came from (the order page), or the shop when she landed here directly.
-  const leave = () => (location.key !== "default" ? navigate(-1) : navigate("/shop"));
+  const leave = onLeave ?? (() => (location.key !== "default" ? navigate(-1) : navigate("/shop")));
+  const firstBack = source.variantIds ? "Back to products" : "Back to your order";
   const error = setup.error;
 
   if (setup.isLoading) {
     return (
       <>
-        <StepHeader step={1} total={3} onBack={leave} backLabel="Back to your order" />
+        <StepHeader step={1} total={3} onBack={leave} backLabel={firstBack} />
         <div className="animate-pulse space-y-3 px-5 pt-5" aria-label="Loading your items" role="status">
           <div className="h-10 w-3/4 rounded-xl bg-[#E7E2DB]" />
           <div className="h-16 rounded-3xl bg-[#E7E2DB]" />
@@ -390,7 +396,22 @@ function SetupFlow({ source, accessToken }: { source: Source; accessToken: strin
       </div>
     );
   }
-  return <SetupSteps view={setup.data} accessToken={accessToken} leave={leave} />;
+  return <SetupSteps view={setup.data} accessToken={accessToken} leave={leave} firstBack={firstBack} />;
+}
+
+/**
+ * The setup for products picked under "Subscribe to more products" (`/subscriptions/add`, spec §5.2, §5.4a): with a
+ * live plan, What we need to know and Your plan, saved through add-items (setup mode `add`); with none, the whole
+ * 3-step setup (`GET /plans/setup?variantIds=`). Back on the first step returns to the products.
+ */
+export function PlanSetupForProducts({ variantIds, onBack }: { variantIds: string[]; onBack: () => void }) {
+  const { session } = useAuth();
+  const source = useMemo(() => ({ variantIds }), [variantIds]);
+  return (
+    <Frame>
+      <SetupFlow source={source} accessToken={session?.access_token ?? null} onLeave={onBack} />
+    </Frame>
+  );
 }
 
 /**
@@ -398,7 +419,7 @@ function SetupFlow({ source, accessToken }: { source: Source; accessToken: strin
  * from the tab, and `/subscriptions/start/:token` or `/subscriptions/restart/:token` from an email or ops' link (no
  * sign-in needed). Plans off: her Subscription page, as before.
  */
-export function PlanSetupPage({ orderNumber, token }: Source) {
+export function PlanSetupPage({ orderNumber, token }: Omit<Source, "variantIds">) {
   const plans = usePlansStatus();
   const { user, session, loading } = useAuth();
   const source = useMemo(() => ({ orderNumber, token }), [orderNumber, token]);

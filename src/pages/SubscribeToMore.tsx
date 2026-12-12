@@ -7,12 +7,14 @@ import { SignInForm } from "@/components/auth/SignInForm";
 import { Layout } from "@/components/layout";
 import { CatalogTile } from "@/components/subscribe-more/CatalogTile";
 import { CategoryChips } from "@/components/subscribe-more/CategoryChips";
+import { PlanAddProducts } from "@/components/subscribe-more/PlanAddProducts";
 import type { EnrolOutcome } from "@/components/subscribe-more/SubscribeSheet";
 import { SubscribeProductPage } from "@/components/subscribe-more/SubscribeProductPage";
 import { describeEnrolFailure, groupCatalog, matchesSearch } from "@/components/subscribe-more/helpers";
 import { useAuth } from "@/contexts/AuthContext";
-import { useSubscribeStatus } from "@/hooks/useSubscribeEnabled";
+import { usePlansStatus, useSubscribeStatus } from "@/hooks/useSubscribeEnabled";
 import { subscriptionBoxesApi, type Catalog, type CatalogItem, type EnrolInput } from "@/lib/subscriptionBoxes";
+import { PlanSetupForProducts } from "./PlanSetup";
 
 /** The address's `?product=` names the product whose page is open, so the phone's back button closes it. */
 const PRODUCT_PARAM = "product";
@@ -179,14 +181,31 @@ function AddScreen() {
 }
 
 /**
+ * "Subscribe to more products" with plans on (NH-55, spec §5.2, §5.4a): pick from the plan products, then What we
+ * need to know and Your plan (the setup, in mode `add` when she has a live plan). Her picks are kept if she goes back.
+ */
+function PlanAddFlow() {
+  const [picked, setPicked] = useState<string[]>([]);
+  const [setup, setSetup] = useState(false);
+  if (setup) return <PlanSetupForProducts variantIds={picked} onBack={() => setSetup(false)} />;
+  return (
+    <Layout showNav={false}>
+      <PlanAddProducts picked={picked} onPick={setPicked} onContinue={() => setSetup(true)} />
+    </Layout>
+  );
+}
+
+/**
  * "Subscribe to something else": everything she can subscribe to, without buying it first. Route: /subscriptions/add.
- * The same gate as the Subscription tab: the old page for anyone who does not have the new experience.
+ * The same gate as the Subscription tab: the old page for anyone who does not have the new experience. With plans
+ * on it is "Subscribe to more products" (the plan's products); off, it is exactly as before.
  */
 const SubscribeToMore = () => {
   const { user, loading } = useAuth();
   const status = useSubscribeStatus();
+  const plans = usePlansStatus();
 
-  if (loading || status === "loading") {
+  if (loading || status === "loading" || (status === "on" && plans === "loading")) {
     return (
       <Layout showNav={false}>
         <div className="flex-1 flex items-center justify-center">
@@ -209,6 +228,8 @@ const SubscribeToMore = () => {
       </Layout>
     );
   }
+
+  if (plans === "on") return <PlanAddFlow />;
 
   return (
     <Layout>
