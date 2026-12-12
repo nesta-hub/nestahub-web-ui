@@ -189,12 +189,17 @@ describe("tracking: the 2-day count (AC 7, 10, 37)", () => {
   });
 });
 
-describe("other plan states keep today's tab for now", () => {
-  it("an active plan shows the plan line over today's items", async () => {
+describe("other plan states", () => {
+  it("an active plan shows the plan line over her plan items (P3)", async () => {
     show(data(tabPlan({ id: "plan-1", state: "active", screen: "active", buyerType: "runout", empty: null }), { items: [item({ plan: planItem({ estimate: false }) })] }));
     expect(await screen.findByText("When it runs out")).toBeInTheDocument();
-    expect(screen.getByText("Your subscribed items")).toBeInTheDocument();
+    expect(screen.getByText("Subscribed items")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Manage Kisskids Diapers" })).toBeInTheDocument();
+  });
+
+  it("a paused plan keeps today's tab for now", async () => {
+    show(data(tabPlan({ id: "plan-1", state: "paused", screen: "paused", buyerType: "runout", empty: null }), { items: [item({ status: "paused", plan: planItem({ estimate: false, next: null }) })] }));
+    expect(await screen.findByText("Your subscribed items")).toBeInTheDocument();
   });
 
   it("with plans off (no plan block) the tab is exactly today's", async () => {

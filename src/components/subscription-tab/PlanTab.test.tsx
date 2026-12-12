@@ -2,9 +2,9 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { PlanTabView } from "@/lib/plans";
-import type { MyBoxes } from "@/lib/subscriptionBoxes";
-import { LARGE, MULTI, activeMonthly, monthlyPreview, runoutPreview, tabItem, tabWipesItem } from "@/test/planFixtures";
+import type { PlanDelivery, PlanTabView } from "@/lib/plans";
+import type { Box, MyBoxes } from "@/lib/subscriptionBoxes";
+import { LARGE, TODAY, activeMonthly, monthlyPreview, runoutPreview, tabItem, tabPlanItem, tabWipesItem, tabWipesPlanItem } from "@/test/planFixtures";
 import { SubscriptionTab } from "./SubscriptionTab";
 
 /**
@@ -161,6 +161,136 @@ describe("loading and a failed read (design: loading, error)", () => {
   });
 });
 
-// Keep the pack fixtures referenced (used by later suites in this file).
-void LARGE;
-void MULTI;
+/** The basket's box once it exists: diapers, wipes and a one-time extra (the existing box view). */
+const basketBox = (over: Partial<Box> = {}): Box => ({
+  id: "b26", status: "asked", deliveryDate: "2026-12-26", confirmBy: "2026-12-23T11:00:00.000Z", late: false, version: 3, editable: true,
+  delivery: { type: "community", zoneName: "Gbagada", address: "12 Soluyi Road", lat: 6.55, lng: 3.38, pickupStationId: null, pickupStationName: null },
+  needsDelivery: false,
+  items: [
+    { id: "l1", subscriptionId: "s1", variantId: LARGE.variantId, productName: "Diapers", brand: "Kisskids", variantLabel: "Size 3", imageUrl: null, quantity: 3, unitPriceKobo: 1_760_000, lineTotalKobo: 5_280_000, dueDate: "2026-12-26", kind: "subscription" },
+    { id: "lx", subscriptionId: null, variantId: "lotion", productName: "Baby lotion 400 ml", brand: null, variantLabel: null, imageUrl: null, quantity: 1, unitPriceKobo: 450_000, lineTotalKobo: 450_000, dueDate: null, kind: "one_time" },
+  ],
+  subtotalKobo: 7_450_000, deliveryFeeKobo: 150_000, totalKobo: 7_600_000, order: null, canPay: true, canUndoSkip: false, openDays: [],
+  ...over,
+});
+
+const delivery = (over: Partial<PlanDelivery> = {}): PlanDelivery => ({
+  date: "2026-12-21", boxId: null, subscriptionIds: ["s1", "s2"], reminderDate: "2026-12-18", payBy: null, late: false, totalKobo: null, canPay: false, cause: null, movedAnswer: null, ...over,
+});
+
+describe("the next basket, once a month (AC 18, 20, 22a; design monthly, extras, topup-paid)", () => {
+  it("the day, how long it covers her, what is in it, the top-up she added and the reminder's day", async () => {
+    show(tab(activeMonthly()));
+    const card = await screen.findByRole("region", { name: "Next basket" });
+    expect(within(card).getByText("NEXT BASKET")).toBeInTheDocument();
+    expect(within(card).getByRole("heading", { name: "Sat 26 Dec" })).toBeInTheDocument();
+    expect(within(card).getByText(/Covers you to/)).toHaveTextContent(/^Covers you to Fri 29 Jan$/);
+    const contents = within(card).getByRole("list", { name: "In this basket" });
+    expect(within(contents).getByText("Diapers · 3 × Large pack")).toBeInTheDocument();
+    expect(within(contents).getByText("Wipes · 2 × Multipack + 2 × Single pack")).toBeInTheDocument();
+    expect(within(card).getByText("Top-up Mon 21 Dec").parentElement).toHaveTextContent("Top-up Mon 21 Dec · 1 × Small pack · reminder Fri 18 Dec");
+    expect(within(card).getByText("Reminder Wed 23 Dec.")).toBeInTheDocument();
+    // No box yet: nothing to add extras to (contract assumption 28), and Running low? waits for its sheet.
+    expect(within(card).queryByRole("button", { name: /Add to this basket/ })).toBeNull();
+    expect(within(card).queryByRole("button", { name: /Running low/ })).toBeNull();
+  });
+
+  it("a paid top-up says paid", async () => {
+    const plan = activeMonthly();
+    if (plan.next?.kind === "basket" && plan.next.topUp) plan.next.topUp.status = "paid";
+    show(tab(plan));
+    const card = await screen.findByRole("region", { name: "Next basket" });
+    expect(within(card).getByText("Top-up Mon 21 Dec").parentElement).toHaveTextContent("Top-up Mon 21 Dec · 1 × Small pack · paid");
+  });
+
+  it("once its box exists: her extras with Remove, Pay now, and Add to this basket opens the shop for this box", async () => {
+    const plan = activeMonthly();
+    if (plan.next?.kind === "basket") {
+      Object.assign(plan.next, { boxId: "b26", canAddExtras: true, extras: [{ lineId: "lx", variantId: "lotion", productName: "Baby lotion 400 ml", quantity: 1, lineTotalKobo: 450_000 }] });
+    }
+    api.removeExtra.mockResolvedValue({ ok: true });
+    show(tab(plan, { boxes: [basketBox()] }));
+    const card = await screen.findByRole("region", { name: "Next basket" });
+    expect(within(card).getByText("Baby lotion 400 ml · extra")).toBeInTheDocument();
+    fireEvent.click(within(card).getByRole("button", { name: "Remove Baby lotion 400 ml (extra)" }));
+    await waitFor(() => expect(api.removeExtra).toHaveBeenCalledWith("tok", "b26", "lx"));
+
+    expect(within(card).getByRole("button", { name: "Pay now · ₦76,000" })).toBeInTheDocument();
+    fireEvent.click(within(card).getByRole("button", { name: /Add to this basket/ }));
+    expect(pending.start).toHaveBeenCalledWith("b26");
+    expect(navigate).toHaveBeenCalledWith("/shop");
+  });
+
+  it("Pay now pays the basket's box with the existing pay", async () => {
+    const plan = activeMonthly();
+    if (plan.next?.kind === "basket") Object.assign(plan.next, { boxId: "b26", canAddExtras: true });
+    api.pay.mockResolvedValue({ orderNumber: "NST-1", totalKobo: 7_600_000, claimToken: null });
+    show(tab(plan, { boxes: [basketBox()] }));
+    fireEvent.click(await screen.findByRole("button", { name: "Pay now · ₦76,000" }));
+    await waitFor(() => expect(api.pay).toHaveBeenCalledWith("tok", "b26", 7_600_000));
+  });
+
+  it("enough this month (D6): Enough until, and the next basket's day", async () => {
+    show(tab(activeMonthly({ next: { kind: "enough", until: "2027-01-30", nextMonthlyDate: "2027-01-26" } }), {
+      items: [tabItem({ plan: tabPlanItem({ next: null, basket: null, enoughUntil: "2027-01-30" }) })],
+    }));
+    const card = await screen.findByRole("region", { name: "Next basket" });
+    expect(within(card).getByRole("heading", { name: "Enough until Sat 30 Jan" })).toBeInTheDocument();
+    expect(within(card).getByText("Your next basket is for Tue 26 Jan.")).toBeInTheDocument();
+    // The item says it too, instead of a basket.
+    expect(within(screen.getByRole("list", { name: "Your plan items" })).getByText("Enough until Sat 30 Jan")).toBeInTheDocument();
+  });
+});
+
+describe("the next delivery, when it runs out (AC 17, 19, 25a; design runout, split)", () => {
+  const runout = (next: PlanTabView["next"]) => activeMonthly({ buyerType: "runout", monthlyDay: null, firstMonthlyDate: null, nextMonthlyDate: null, next });
+
+  it("one delivery for both items, before they run out, with the reminder's day", async () => {
+    show(tab(runout({ kind: "deliveries", split: false, deliveries: [delivery()] })));
+    const card = await screen.findByRole("region", { name: "Next delivery" });
+    expect(within(card).getByText("NEXT DELIVERY")).toBeInTheDocument();
+    expect(within(card).getByRole("heading", { name: "Mon 21 Dec" })).toBeInTheDocument();
+    expect(within(card).getByText("Diapers & wipes, before you run out.")).toBeInTheDocument();
+    expect(within(card).getByText("Reminder Fri 18 Dec.")).toBeInTheDocument();
+  });
+
+  it("no open day before it runs out: says it may be late (AC 21)", async () => {
+    show(tab(runout({ kind: "deliveries", split: false, deliveries: [delivery({ late: true })] })));
+    expect(await screen.findByText("Our first delivery day after it runs out, so it may be late.")).toBeInTheDocument();
+  });
+
+  it("a split (AC 25a): the kept wipes first, with their own Pay; the moved diapers under it, and why", async () => {
+    const wipesBox = basketBox({ id: "bw", deliveryDate: "2026-12-21", items: [], totalKobo: 1_390_000 });
+    api.pay.mockResolvedValue({ orderNumber: "NST-2", totalKobo: 1_390_000, claimToken: null });
+    show(
+      tab(
+        runout({
+          kind: "deliveries",
+          split: true,
+          deliveries: [
+            delivery({ subscriptionIds: ["s2"], boxId: "bw", canPay: true, totalKobo: 1_390_000, reminderDate: TODAY, cause: "kept_split" }),
+            delivery({ date: "2026-12-29", subscriptionIds: ["s1"], reminderDate: "2026-12-26", cause: "moved_not_yet", movedAnswer: "two_weeks" }),
+          ],
+        }),
+        {
+          boxes: [wipesBox],
+          items: [
+            tabItem({ plan: tabPlanItem({ basket: null, next: { ...tabPlanItem().next!, date: "2026-12-29", reminderDate: "2026-12-26" } }) }),
+            tabWipesItem({ plan: tabWipesPlanItem({ basket: null, next: { ...tabWipesPlanItem().next!, date: "2026-12-21", boxId: "bw", reminderDate: TODAY } }) }),
+          ],
+        },
+      ),
+    );
+    const card = await screen.findByRole("region", { name: "Next deliveries" });
+    expect(within(card).getByText("NEXT · WIPES")).toBeInTheDocument();
+    expect(within(card).getByRole("heading", { name: "Mon 21 Dec" })).toBeInTheDocument();
+    expect(within(card).getByText("Kept, so your wipes don't run out.")).toBeInTheDocument();
+    expect(within(card).getByText("Diapers: Tue 29 Dec").parentElement).toHaveTextContent("Diapers: Tue 29 Dec · moved after your “2 weeks+”");
+    // Each item says when it comes; the kept one says kept.
+    const items = screen.getByRole("list", { name: "Your plan items" });
+    expect(within(items).getByText("Delivery Mon 21 Dec (kept)")).toBeInTheDocument();
+    expect(within(items).getByText("Delivery Tue 29 Dec")).toBeInTheDocument();
+    fireEvent.click(within(card).getByRole("button", { name: "Pay for wipes · ₦13,900" }));
+    await waitFor(() => expect(api.pay).toHaveBeenCalledWith("tok", "bw", 1_390_000));
+  });
+});

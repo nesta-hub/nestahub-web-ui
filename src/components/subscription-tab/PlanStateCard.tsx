@@ -1,17 +1,16 @@
 import { Link } from "react-router-dom";
 import { AlertCircle, Plus, RefreshCw, Timer } from "lucide-react";
-import { CARD, CHIP, EYEBROW_DARK, EstimatePill, PlanThumb, SAGE } from "@/components/plans/kit";
+import { CARD, CHIP, EYEBROW_DARK, PlanThumb, SAGE } from "@/components/plans/kit";
 import { plusDays } from "@/lib/planMaths";
-import { hourText, kindName, kindTitle, monthlyDayText, packsText, type PlanItem, type PlanTabView } from "@/lib/plans";
+import { hourText, monthlyDayText, type PlanTabView } from "@/lib/plans";
 import { brandedName, formatDay } from "@/lib/subscriptionBoxes";
 import { cn } from "@/lib/utils";
-import { formatKobo } from "@/utils/wallet";
 import { FOCUS_RING } from "./a11y";
 
 /**
- * The plan's part of the Subscription tab (NH-55 P2): the line under the title, and the card at the top for the
- * states of a plan being set up: tracking (the 2-day count), setup not finished, and no plan at all (revision 3).
- * The other states (active, paused, fixed schedule, split, size switched…) come with the next phase.
+ * The plan's part of the Subscription tab (NH-55): the line under the title, the count banner, and the card at the
+ * top for the states that are not a next basket or delivery (that one is `PlanNextCard`): setup not finished, no
+ * plan at all or stopped (revision 3), a fixed schedule, loading and a failed read.
  */
 
 /**
@@ -50,114 +49,6 @@ export function TrackingBanner({ plan }: { plan: PlanTabView }) {
         {t.channel === "email" ? "We'll email you a link to answer." : "We'll ask on WhatsApp."} Dates are estimates until then.
       </span>
     </div>
-  );
-}
-
-/** The next basket or delivery while she is counting: the dates use the typical figure (estimate). */
-function TrackingCard({ plan, items }: { plan: PlanTabView; items: PlanItem[] }) {
-  const next = plan.next;
-  const bySubscription = new Map(items.map((i) => [i.id, i]));
-  if (next?.kind === "basket") {
-    return (
-      <section id="plan" className={cn(SAGE, "p-5")} aria-label="Next basket">
-        <span aria-hidden="true" className="absolute -right-12 -top-16 h-[200px] w-[200px] rounded-full bg-[#E6EBE3]" />
-        <div className="relative">
-          <span className={CHIP}>NEXT BASKET</span>
-          <h2 className="mt-2 text-[32px] font-bold leading-[38px] tracking-[-0.025em] text-shop-ink">{formatDay(next.date)}</h2>
-          <p className="mt-1 text-[14px] text-[#34443A]">
-            Covers you to <b className="text-shop-ink">{formatDay(next.coversTo)}</b>
-            {next.estimate && " · estimate"}
-          </p>
-          {(next.items.length > 0 || next.extras.length > 0) && (
-            <ul className="mt-3 space-y-1.5 rounded-[18px] bg-white/[0.72] px-3 py-2.5 text-[13px] font-semibold" aria-label="In this basket">
-              {next.items.map((line) => {
-                const item = bySubscription.get(line.subscriptionId);
-                return (
-                  <li key={line.subscriptionId} className="flex items-center gap-2.5">
-                    <PlanThumb url={item?.imageUrl} className="h-7 w-7 rounded-full" />
-                    <span className="min-w-0 flex-1">
-                      {item ? kindTitle(item.plan.kind) : ""} · {packsText(line.lines)}
-                    </span>
-                  </li>
-                );
-              })}
-              {next.extras.map((extra) => (
-                <li key={extra.lineId} className="flex items-center gap-2.5">
-                  <PlanThumb url={null} className="h-7 w-7 rounded-full" />
-                  <span className="min-w-0 flex-1">{extra.productName} · extra</span>
-                </li>
-              ))}
-            </ul>
-          )}
-          {next.reminderDate && (
-            <p role="status" className="mt-3 text-[13px] text-[#34443A]">
-              <b className="font-semibold text-shop-ink">Reminder {formatDay(next.reminderDate)}.</b> Nothing to pay now.
-            </p>
-          )}
-        </div>
-      </section>
-    );
-  }
-  if (next?.kind === "deliveries" && next.deliveries.length > 0) {
-    const first = next.deliveries[0];
-    const kinds = [...new Set(items.filter((i) => first.subscriptionIds.includes(i.id)).map((i) => i.plan.kind))];
-    const what = kinds.length ? kinds.map((k, n) => (n === 0 ? kindTitle(k) : kindName(k))).join(" & ") : "Your items";
-    return (
-      <section id="plan" className={cn(SAGE, "p-5")} aria-label="Next delivery">
-        <span aria-hidden="true" className="absolute -right-12 -top-16 h-[200px] w-[200px] rounded-full bg-[#E6EBE3]" />
-        <div className="relative">
-          <span className={CHIP}>NEXT DELIVERY</span>
-          <h2 className="mt-2 text-[32px] font-bold leading-[38px] tracking-[-0.025em] text-shop-ink">{formatDay(first.date)}</h2>
-          <p className="mt-1 text-[14px] text-[#34443A]">{what}, before you run out · estimate</p>
-          {first.reminderDate && (
-            <p role="status" className="mt-3 text-[13px] text-[#34443A]">
-              <b className="font-semibold text-shop-ink">Reminder {formatDay(first.reminderDate)}.</b> Nothing to pay now.
-            </p>
-          )}
-        </div>
-      </section>
-    );
-  }
-  if (next?.kind === "enough") {
-    return (
-      <section id="plan" className={cn(SAGE, "p-5")} aria-label="Next basket">
-        <div className="relative">
-          <span className={CHIP}>NEXT BASKET</span>
-          <h2 className="mt-2 text-[22px] font-bold leading-7 tracking-[-0.02em] text-shop-ink">Enough until {formatDay(next.until)}</h2>
-          <p className="mt-1 text-[14px] text-[#34443A]">Your next basket is for {formatDay(next.nextMonthlyDate)}. Estimate.</p>
-        </div>
-      </section>
-    );
-  }
-  return null;
-}
-
-/** One plan item while she is counting (design ItemCard): name and size, what comes for how much, and when. */
-export function PlanItemCard({ item }: { item: PlanItem }) {
-  const p = item.plan;
-  const lines = p.next?.lines ?? p.basket?.lines ?? [];
-  const price = p.next?.totalKobo ?? p.basket?.priceKobo ?? null;
-  const when = p.next?.date ? `Delivery ${formatDay(p.next.date)}` : p.enoughUntil ? `Enough until ${formatDay(p.enoughUntil)}` : p.runOutDate ? `Runs out ${formatDay(p.runOutDate)}` : null;
-  return (
-    <li className={cn(CARD, "list-none p-4")}>
-      <span className="flex items-center gap-3">
-        <PlanThumb url={item.imageUrl} className="h-11 w-11 rounded-[14px]" />
-        <span className="min-w-0 flex-1">
-          <span className="block text-[15px] font-semibold leading-5">{brandedName(item.brand, item.productName)}</span>
-          <span className="block text-[12.5px] text-shop-muted">{p.size ?? item.variantLabel}</span>
-        </span>
-        {p.estimate && <EstimatePill />}
-      </span>
-      {(lines.length > 0 || when) && (
-        <span className="mt-3 flex items-end justify-between gap-3 border-t border-[#EEE8E1] pt-3">
-          <span className="min-w-0">
-            {lines.length > 0 && <b className="block text-[15px] leading-5">{packsText(lines)}</b>}
-            {when && <span className="block text-[13px] text-shop-muted">{when}</span>}
-          </span>
-          {price !== null && lines.length > 0 && <b className="shrink-0 text-[16px] leading-5">{formatKobo(price)}</b>}
-        </span>
-      )}
-    </li>
   );
 }
 
@@ -251,13 +142,12 @@ function PlanError({ onRetry }: { onRetry?: () => void }) {
   );
 }
 
-type Variant = "empty" | "unfinished" | "tracking" | "loading" | "error";
+type Variant = "empty" | "unfinished" | "loading" | "error";
 
 /** The plan's card at the top of the tab, by state. */
-export function PlanStateCard({ variant, plan, items = [], onRetry }: { variant: Variant; plan?: PlanTabView; items?: PlanItem[]; onRetry?: () => void }) {
+export function PlanStateCard({ variant, plan, onRetry }: { variant: Variant; plan?: PlanTabView; onRetry?: () => void }) {
   if (variant === "loading") return <LoadingPlan />;
   if (variant === "error" || !plan) return <PlanError onRetry={onRetry} />;
   if (variant === "empty") return <EmptyPlan plan={plan} />;
-  if (variant === "unfinished") return <UnfinishedPlan />;
-  return <TrackingCard plan={plan} items={items} />;
+  return <UnfinishedPlan />;
 }

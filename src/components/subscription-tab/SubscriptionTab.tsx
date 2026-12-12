@@ -7,17 +7,20 @@ import { useAuth } from "@/contexts/AuthContext";
 import { usePendingExtras } from "@/contexts/PendingExtrasContext";
 import { PAY_BY_PASSED_MESSAGE, useSubscriptionTab } from "@/hooks/useSubscriptionTab";
 import { storeClaimToken } from "@/lib/api";
-import { BOX_CODES, BoxApiError, formatDay, subscriptionBoxesApi, type Box, type PayResult } from "@/lib/subscriptionBoxes";
+import { BOX_CODES, BoxApiError, formatDay, subscriptionBoxesApi, type Box, type PayResult, type SubscribedItem } from "@/lib/subscriptionBoxes";
 import { AddItemButton } from "./AddItemButton";
 import { FOCUS_RING } from "./a11y";
 import { EmptyTab, NothingDueCard } from "./EmptyTab";
 import { ItemDrawer } from "./ItemDrawer";
 import { ItemRow } from "./ItemRow";
 import { MakeChangesDrawer } from "./MakeChangesDrawer";
-import { NextOrderCard, SkippedCard, SkippedOrderCard } from "./NextOrderCard";
+import { NextOrderCard, PlanNextCard, SkippedCard, SkippedOrderCard } from "./NextOrderCard";
 import { OrderCarousel } from "./OrderCarousel";
-import { PlanHeaderLine, PlanItemCard, PlanStateCard, SubscribeToMoreLink, TrackingBanner } from "./PlanStateCard";
-import { isPlanItem, plansApi } from "@/lib/plans";
+import { PlanHeaderLine, PlanStateCard, SubscribeToMoreLink, TrackingBanner } from "./PlanStateCard";
+import { EYEBROW_DARK } from "@/components/plans/kit";
+import { isPlanItem, plansApi, type PlanItem, type PlanTabView } from "@/lib/plans";
+import { cn } from "@/lib/utils";
+import { SubscribedItemCard } from "./SubscribedItemCard";
 import { PlanSwitchSheet } from "./PlanSwitchSheet";
 import { ResumeDrawer } from "./ResumeDrawer";
 
@@ -32,6 +35,26 @@ function Skeleton() {
       <div className="h-[330px] rounded-[28px] bg-[#E7E2DB]" />
       <div className="h-24 rounded-3xl bg-[#E7E2DB]" />
     </div>
+  );
+}
+
+/** "Subscribed items" on a plan (design gate, third round): her plan items, any legacy ones, then Subscribe to more. */
+function PlanItems({ items, legacy, plan, onOpen }: { items: PlanItem[]; legacy: SubscribedItem[]; plan: PlanTabView; onOpen: (id: string) => void }) {
+  return (
+    <>
+      <h3 className={cn(EYEBROW_DARK, "mb-3 mt-[26px]")}>Subscribed items</h3>
+      <ul aria-label="Your plan items" className="m-0 flex list-none flex-col gap-3 p-0">
+        {items.map((i) => (
+          <SubscribedItemCard key={i.id} item={i} plan={plan} onOpen={() => onOpen(i.id)} />
+        ))}
+        {legacy.map((i) => (
+          <ItemRow key={i.id} item={i} onOpen={() => onOpen(i.id)} />
+        ))}
+        <li className="list-none">
+          <SubscribeToMoreLink />
+        </li>
+      </ul>
+    </>
   );
 }
 
@@ -187,13 +210,23 @@ export function SubscriptionTab({
   // Nothing is waiting after an order she skipped: it stays as the page's one card, showing the day the next one is due.
   const nothingAfterSkip = !boxes.some((b) => b.status !== "skipped");
   const empty = !data || (data.items.length === 0 && boxes.length === 0);
-  // Plans on (NH-55 P2): the plan's own card for a plan being set up (tracking, not finished) and for no plan at all.
-  // Every other plan state keeps today's tab until the next phase. Legacy items still show as today's rows.
+  // Plans on (NH-55): the plan's own page for a plan being counted, active or on a fixed schedule; its card alone when
+  // setup is not finished; the Never run out page with no plan at all. A paused plan keeps today's tab for now.
+  // Legacy items still show as today's rows under her plan items.
   const plan = data?.plan;
   const planItems = (data?.items ?? []).filter(isPlanItem);
+  const legacyItems = itemsSoonestFirst.filter((i) => !isPlanItem(i));
   // Buyer type and day switch for the whole plan (AC 37), only while it is active or counting (the api's rule).
   const canSwitch = !!plan && (plan.screen === "active" || plan.screen === "tracking");
-  const planCard = !plan ? null : plan.screen === "empty" && empty ? "empty" : plan.screen === "unfinished" ? "unfinished" : plan.screen === "tracking" ? "tracking" : null;
+  const planCard = !plan
+    ? null
+    : plan.screen === "empty" && empty
+      ? "empty"
+      : plan.screen === "unfinished"
+        ? "unfinished"
+        : plan.screen === "tracking" || ((plan.screen === "active" || plan.screen === "fixed") && planItems.length > 0)
+          ? plan.screen
+          : null;
 
   const orderCard = (box: Box) => (
     <NextOrderCard
@@ -241,24 +274,27 @@ export function SubscriptionTab({
           <PlanStateCard variant="empty" plan={plan} />
         ) : plan && planCard === "unfinished" && empty ? (
           <PlanStateCard variant="unfinished" plan={plan} />
-        ) : plan && planCard === "tracking" ? (
+        ) : plan && (planCard === "tracking" || planCard === "active") ? (
           <>
-            <TrackingBanner plan={plan} />
-            <PlanStateCard variant="tracking" plan={plan} items={planItems} />
-            <h3 className="mb-3 mt-[26px] text-[10.5px] font-semibold uppercase leading-[14px] tracking-[0.16em] text-[#6B5F55]">Subscribed items</h3>
-            <ul aria-label="Your plan items" className="m-0 flex list-none flex-col gap-3 p-0">
-              {planItems.map((i) => (
-                <PlanItemCard key={i.id} item={i} />
-              ))}
-              {itemsSoonestFirst
-                .filter((i) => !isPlanItem(i))
-                .map((i) => (
-                  <ItemRow key={i.id} item={i} onOpen={() => setItemId(i.id)} />
-                ))}
-              <li className="list-none">
-                <SubscribeToMoreLink />
-              </li>
-            </ul>
+            {planCard === "tracking" && <TrackingBanner plan={plan} />}
+            <PlanNextCard
+              plan={plan}
+              items={planItems}
+              boxes={data?.boxes ?? []}
+              busy={busy}
+              onPay={(boxId) => {
+                const box = data?.boxes.find((b) => b.id === boxId);
+                if (box) void pay(box);
+              }}
+              onAddExtras={(boxId) => {
+                const box = data?.boxes.find((b) => b.id === boxId);
+                if (box) addExtras(box);
+              }}
+              onRemoveExtra={(boxId, lineId) => void run(() => subscriptionBoxesApi.removeExtra(accessToken, boxId, lineId))}
+              onRemindTopUp={(i) => void run(() => plansApi.setBasket(accessToken, i.id, { lines: (i.plan.basket?.lines ?? []).map(({ variantId, quantity }) => ({ variantId, quantity })), remindTopUp: true }))}
+              confirmPollStopped={tab.confirmPollStopped}
+            />
+            <PlanItems items={planItems} legacy={legacyItems} plan={plan} onOpen={setItemId} />
           </>
         ) : empty ? (
           <EmptyTab />
