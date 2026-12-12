@@ -5,6 +5,7 @@ import { SubscriptionTab, type LinkAction } from "@/components/subscription-tab/
 import { usePlansStatus, useSubscribeStatus } from "@/hooks/useSubscribeEnabled";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { clearBoxToken, clearPlanToken, setBoxToken, setPlanToken } from "@/lib/subscriptionBoxes";
+import { PlanCheckinPage } from "./PlanCheckin";
 import { PlanCountPage } from "./PlanCount";
 import { PlanSetupPage } from "./PlanSetup";
 
@@ -13,9 +14,9 @@ const ACTIONS: readonly LinkAction[] = ["pay", "edit", "open", "resume"];
 /**
  * The plan links (NH-55, plans contract §2.1): setup from an email or ops (`start`, and `restart` after a setup that
  * was not finished), the web count for a mum without WhatsApp (`count`), and turning a paused plan back on
- * (`turn-on`; `resume` stays today's box link).
+ * (`turn-on`; `resume` stays today's box link), and answering the usage check-in from its email (`checkin`, R1-5).
  */
-const PLAN_ACTIONS = ["start", "restart", "count", "turn-on"] as const;
+const PLAN_ACTIONS = ["start", "restart", "count", "turn-on", "checkin"] as const;
 type PlanAction = (typeof PLAN_ACTIONS)[number];
 
 function Loading() {
@@ -35,8 +36,8 @@ function Loading() {
  * already open. If the new experience is off (or the address is wrong) she goes to the
  * ordinary Subscriptions page instead.
  *
- * A plan link (`/subscriptions/start/<token>`, restart, count, turn-on) keeps its token the same way, as the plan
- * token, and opens the plan setup, the web count, or the tab. With plans off it goes to the Subscriptions page.
+ * A plan link (`/subscriptions/start/<token>`, restart, count, turn-on, checkin) keeps its token the same way, as the
+ * plan token, and opens the plan setup, the web count, the check-in answer page, or the tab. With plans off it goes to the Subscriptions page.
  */
 export default function SubscriptionLink() {
   const { action, token } = useParams();
@@ -72,6 +73,7 @@ export default function SubscriptionLink() {
     if (plans === "loading") return <Loading />;
     if (plans === "off") return <Navigate to="/subscriptions" replace />;
     if (action === "count") return <PlanCountPage token={token} />;
+    if (action === "checkin") return <PlanCheckinPage token={token} />;
     if (action === "turn-on") {
       // The tab, read with the plan link (her plan and items), with the resume sheet open on a paused plan (AC 34).
       return (

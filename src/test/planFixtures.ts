@@ -8,6 +8,7 @@
  */
 import type {
   BasketItemView,
+  CheckinView,
   CountView,
   OfferItem,
   PackLine,
@@ -209,6 +210,19 @@ export const countView = (over: Partial<CountView> = {}): CountView => ({
   eveningHour: 19,
   figures: [{ figure: "changes_per_day", variantId: null, item: DIAPERS_INFO, min: 1, max: 20, typical: 7, saved: null }],
   result: null,
+  ...over,
+});
+
+/** The 2-monthly usage check-in, as its email link reads it (R1-5): Adaeze's diapers at 8 a day. */
+export const checkinView = (over: Partial<CheckinView> = {}): CheckinView => ({
+  status: "open",
+  answeredWith: null,
+  firstName: "Adaeze",
+  kind: "diapers",
+  phrase: "Still about 8 diapers a day?",
+  current: { changesPerDay: 8, bottles: null, scoops: null },
+  ranges: { changesPerDay: { min: 1, max: 20 }, bottles: { min: 1, max: 10 }, scoops: { min: 1, max: 10 } },
+  productName: "Kisskids Diapers Size 3",
   ...over,
 });
 

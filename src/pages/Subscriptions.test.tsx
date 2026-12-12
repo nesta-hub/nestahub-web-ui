@@ -27,6 +27,7 @@ vi.mock("@/components/subscription-tab/SubscriptionTab", () => ({ SubscriptionTa
 vi.mock("@/components/auth/SignInForm", () => ({ SignInForm: ({ title }: { title: string }) => <p>sign in: {title}</p> }));
 vi.mock("./PlanSetup", () => ({ PlanSetupPage: ({ token: t }: { token?: string }) => <p>the plan setup with {t}</p> }));
 vi.mock("./PlanCount", () => ({ PlanCountPage: ({ token: t }: { token: string }) => <p>the web count with {t}</p> }));
+vi.mock("./PlanCheckin", () => ({ PlanCheckinPage: ({ token: t }: { token: string }) => <p>the check-in answer page with {t}</p> }));
 
 const at = (path: string) =>
   render(
@@ -162,12 +163,13 @@ describe("a link from a message: /subscriptions/<action>/<token>", () => {
 });
 
 /** Plan links (NH-55, plans contract §2.1): the token is kept as the plan token, never as a box token. */
-describe("a plan link: /subscriptions/start|restart|count|turn-on/<token>", () => {
+describe("a plan link: /subscriptions/start|restart|count|turn-on|checkin/<token>", () => {
   it.each([
     ["start", "the plan setup with the-token"],
     ["restart", "the plan setup with the-token"],
     ["count", "the web count with the-token"],
     ["turn-on", "the new Subscription tab turn-on"],
+    ["checkin", "the check-in answer page with the-token"],
   ])("%s opens its page, with no sign-in, and keeps the token as the plan token", (action, page) => {
     auth.value = { user: null, loading: false };
     status.value = "on";
@@ -194,7 +196,7 @@ describe("a plan link: /subscriptions/start|restart|count|turn-on/<token>", () =
     expect(token.clearPlan).toHaveBeenCalled();
   });
 
-  it.each(["start", "count", "turn-on"])("%s drops a box link kept from earlier in the visit, which the api would read first", (action) => {
+  it.each(["start", "count", "turn-on", "checkin"])("%s drops a box link kept from earlier in the visit, which the api would read first", (action) => {
     status.value = "on";
     status.plans = "on";
     at(`/subscriptions/${action}/the-token`);

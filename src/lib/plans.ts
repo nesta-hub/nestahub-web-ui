@@ -533,6 +533,38 @@ export interface CountInput {
   answers: Array<{ figure: FigureKey; variantId: string | null; value: number }>;
 }
 
+// ---- the usage check-in, answered from its email (R1-5, notes/checkin-contract.md) ----
+
+export type CheckinAnswer = 'still_right' | 'changed' | 'track';
+
+/** The 2-monthly usage check-in, as its email links read it. Wipes follow diapers, so `kind` is diapers or formula. */
+export interface CheckinView {
+  /** answered: already answered (any channel); closed: superseded, expired, or the plan is not active. */
+  status: 'open' | 'answered' | 'closed';
+  answeredWith: CheckinAnswer | null;
+  firstName: string | null;
+  kind: 'diapers' | 'formula';
+  /** "Still about 8 diapers a day?", "Still 4 bottles of 3 scoops a day?" */
+  phrase: string;
+  current: { changesPerDay: number | null; bottles: number | null; scoops: number | null };
+  ranges: { changesPerDay: { min: number; max: number }; bottles: { min: number; max: number }; scoops: { min: number; max: number } };
+  productName: string;
+}
+
+/** Her one answer: still right, a new number (diapers: changes a day; formula: bottles and scoops), or Track for 2 days. */
+export type CheckinInput =
+  | { answer: 'still_right' }
+  | { answer: 'changed'; changesPerDay: number }
+  | { answer: 'changed'; bottles: number; scoops: number }
+  | { answer: 'track' };
+
+export interface CheckinResult {
+  status: 'answered';
+  answeredWith: CheckinAnswer;
+  /** phrase: after Changed, "About 9 diapers a day from now on."; trackingFrom: the first evening, for track. */
+  result: { phrase: string | null; runOutDate: Ymd | null; trackingFrom: Ymd | null };
+}
+
 // ---- errors ----------------------------------------------------------------------------
 
 /** An answer from the API that was not a success. `code` is the machine-readable reason, when there is one. */
@@ -571,6 +603,8 @@ export const PLAN_CODES = {
   topUpPaid: 'PLAN_TOPUP_PAID',
   nothingToUndo: 'PLAN_NOTHING_TO_UNDO',
   undoExpired: 'PLAN_UNDO_EXPIRED',
+  checkinAnswered: 'PLAN_CHECKIN_ANSWERED',
+  checkinClosed: 'PLAN_CHECKIN_CLOSED',
 } as const;
 
 // ---- the calls -------------------------------------------------------------------------
@@ -680,6 +714,15 @@ export const plansApi = {
 
   catalog: (accessToken: string | null | undefined, kind?: PlanKind) =>
     planFetch<PlanCatalog>(kind ? `/catalog?kind=${kind}` : '/catalog', accessToken),
+
+  /** The usage check-in from its email link (R1-5). Reading it changes nothing; only `answer` does. */
+  checkin: {
+    get: (accessToken: string | null | undefined, token?: string) =>
+      planFetch<CheckinView>(token ? `/checkin?token=${encodeURIComponent(token)}` : '/checkin', accessToken),
+
+    answer: (accessToken: string | null | undefined, input: CheckinInput) =>
+      planFetch<CheckinResult>('/checkin', accessToken, { method: 'POST', body: input as unknown as Json }),
+  },
 };
 
 // ---- words the plan screens share ------------------------------------------------------

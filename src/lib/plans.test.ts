@@ -83,6 +83,21 @@ describe('plansApi', () => {
     expect(JSON.parse(init.body)).toEqual({ variantIds: ['v'], buyerType: 'runout', figures: [] });
   });
 
+  it('the usage check-in (R1-5): reads with the link token, and answers with a POST carrying the plan token', async () => {
+    setPlanToken('checkin-tok');
+    answer({ status: 'open' });
+    await plansApi.checkin.get(null, 'checkin-tok');
+    await plansApi.checkin.answer(null, { answer: 'changed', bottles: 5, scoops: 4 });
+    const [[getUrl, getInit], [postUrl, postInit]] = fetchMock.mock.calls;
+    expect(getUrl).toMatch(/\/plans\/checkin\?token=checkin-tok$/);
+    expect(getInit.method).toBe('GET');
+    expect(getInit.headers['x-plan-token']).toBe('checkin-tok');
+    expect(postUrl).toMatch(/\/plans\/checkin$/);
+    expect(postInit.method).toBe('POST');
+    expect(postInit.headers['x-plan-token']).toBe('checkin-tok');
+    expect(JSON.parse(postInit.body)).toEqual({ answer: 'changed', bottles: 5, scoops: 4 });
+  });
+
   it('a refusal becomes a PlanApiError with its code and body', async () => {
     answer({ statusCode: 400, message: 'Out of range', code: 'PLAN_FIGURE_OUT_OF_RANGE', figure: 'changes_per_day', min: 1, max: 20 }, 400);
     const error = await plansApi.preview('tok', { variantIds: ['v'], buyerType: 'runout', figures: [] }).catch((e: unknown) => e);
