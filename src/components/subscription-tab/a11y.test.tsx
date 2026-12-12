@@ -83,7 +83,7 @@ describe("the tab's other controls", () => {
         <AddItemButton label="Subscribe to something else" />
       </MemoryRouter>,
     );
-    expect(screen.getByRole("button", { name: "Manage Kisskids Diapers" })).toHaveClass(...focusRing);
+    expect(screen.getByRole("button", { name: /^Kisskids Diapers/ })).toHaveClass(...focusRing);
     const add = screen.getByRole("link", { name: "Subscribe to something else" });
     expect(add).toHaveClass("h-[52px]", ...focusRing);
   });

@@ -701,7 +701,7 @@ describe("Make changes", () => {
 describe("an item", () => {
   const open = async (name = "Kisskids Diapers") => {
     show();
-    fireEvent.click(await screen.findByRole("button", { name: `Manage ${name}` }));
+    fireEvent.click(await screen.findByRole("button", { name: new RegExp(`^${name}`) }));
     return screen.findByRole("button", { name: /Change quantity/ });
   };
 
@@ -759,7 +759,7 @@ describe("an item", () => {
   it("offers Resume for a paused item", async () => {
     api.mine.mockResolvedValue(tab({ items: [item({ status: "paused", nextDue: null })] }));
     show();
-    fireEvent.click(await screen.findByRole("button", { name: "Manage Kisskids Diapers" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Kisskids Diapers/ }));
     fireEvent.click(await screen.findByRole("button", { name: /Resume/ }));
     expect(await screen.findByText("Resume Kisskids Diapers?")).toBeInTheDocument();
     expect(screen.getAllByText("Paused").length).toBeGreaterThan(0);
@@ -834,16 +834,25 @@ describe("an item row's name and how many", () => {
   it("with no size or type, how many sits on the name's line", async () => {
     api.mine.mockResolvedValue(tab({ items: [item({ variantLabel: null, quantity: 1 })] }));
     show();
-    const row = within(await screen.findByRole("button", { name: "Manage Kisskids Diapers" }));
+    const row = within(await screen.findByRole("button", { name: /^Kisskids Diapers/ }));
     const name = row.getByText((_, el) => el?.textContent === "Kisskids Diapers ×1" && el.classList.contains("font-semibold"));
     expect(within(name).getByText("×1")).toHaveClass("font-normal");
   });
 
   it("with a size, how many goes beside it, under the name", async () => {
     show();
-    const row = within(await screen.findByRole("button", { name: "Manage Kisskids Diapers" }));
+    const row = within(await screen.findByRole("button", { name: /^Kisskids Diapers/ }));
     expect(row.getByText("Kisskids Diapers")).toBeInTheDocument();
     expect(row.getByText("Size 3 · ×2")).toBeInTheDocument();
+  });
+});
+
+describe("an item row's accessible name (R1-8, WCAG 2.5.3 label in name)", () => {
+  it("is what the row shows, starting with the item's name, with no aria-label that would replace it", async () => {
+    show();
+    const row = await screen.findByRole("button", { name: /^Kisskids Diapers/ });
+    expect(row).not.toHaveAttribute("aria-label");
+    expect(row).toHaveAccessibleName(/^Kisskids Diapers Size 3 · ×2/);
   });
 });
 
@@ -861,7 +870,7 @@ describe("the order of her subscribed items", () => {
     );
     show();
     const list = within(await screen.findByRole("list", { name: "Your subscribed items" }));
-    const names = list.getAllByRole("button", { name: /^Manage / }).map((b) => b.getAttribute("aria-label"));
-    expect(names).toEqual(["Manage Kisskids Soonest", "Manage Kisskids Middle", "Manage Kisskids Later", "Manage Kisskids Paused"]);
+    const names = list.getAllByRole("button").map((b) => b.textContent?.match(/^Kisskids [A-Z][a-z]+/)?.[0]);
+    expect(names).toEqual(["Kisskids Soonest", "Kisskids Middle", "Kisskids Later", "Kisskids Paused"]);
   });
 });
