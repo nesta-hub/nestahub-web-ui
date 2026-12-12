@@ -275,6 +275,8 @@ export function PlanConfirmStep(props: Props) {
   const { mode, monthly, monthlyDay, plan, tracked, topUp, busy } = props;
   const [sheetOpen, setSheetOpen] = useState(false);
   const added = mode === "add";
+  // No basket this month (D6): the earliest day any item's stock lasts to.
+  const enoughUntil = (plan?.items ?? []).map((i) => i.enoughUntil).filter((d): d is string => !!d).sort()[0] ?? null;
   const topUpOffer = monthly && plan?.topUp && plan.topUp.status === "proposed" && !plan.estimate ? plan.topUp : null;
   const needTopUpChoice = !!topUpOffer && topUp === null;
   const needNumber = tracked && !props.noWhatsapp && !looksLikeNigerianMobile(props.whatsapp);
@@ -313,7 +315,9 @@ export function PlanConfirmStep(props: Props) {
             {monthly && !plan.basket && plan.firstMonthlyDate && (
               <section aria-label="Your proposed monthly basket" className={cn(CARD, "p-4")}>
                 <span className={EYEBROW}>Your proposed basket</span>
-                <h3 className="mt-1.5 text-[24px] font-bold leading-[30px] tracking-[-0.02em]">Enough for {dayMonth(plan.firstMonthlyDate)}</h3>
+                <h3 className="mt-1.5 text-[24px] font-bold leading-[30px] tracking-[-0.02em]">
+                  {enoughUntil ? `Enough until ${dayMonth(enoughUntil)}` : `Enough for ${dayMonth(plan.firstMonthlyDate)}`}
+                </h3>
                 <p className="text-[14px] text-shop-muted">You have enough this month. Your first basket comes the month after.</p>
               </section>
             )}

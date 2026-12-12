@@ -362,6 +362,21 @@ describe("step 3: your plan (AC 7, 9, 18, 19)", () => {
   });
 });
 
+describe("Once a month with enough this month (D6)", () => {
+  it("says how long her stock lasts when no basket is needed, from each item's Enough until", async () => {
+    api.preview.mockImplementation(async () => {
+      const p = monthlyPreview({ basket: null, topUp: null });
+      return { ...p, items: p.items.map((i, n) => ({ ...i, enoughUntil: n === 0 ? "2027-02-25" : "2027-03-04" })) };
+    });
+    show();
+    await stepOne("Once a month");
+    answerAll(["How many diaper changes a day?"]);
+    fireEvent.click(button("Proceed"));
+    const basket = await screen.findByRole("region", { name: "Your proposed monthly basket" });
+    expect(within(basket).getByRole("heading", { level: 3 })).toHaveTextContent("Enough until 25 Feb");
+  });
+});
+
 describe("tracking: Not sure? (AC 7, 8, 10)", () => {
   const tracked = () => {
     api.preview.mockImplementation(async () => {

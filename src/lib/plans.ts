@@ -203,6 +203,8 @@ export interface PreviewItem extends PlanProductInfo {
   estimate: boolean;
   stock: { anchorDate: Ymd | null; anchorUnits: number };
   runOutDate: Ymd | null;
+  /** Monthly only: the day her stock lasts to when no basket is needed this month (D6); null otherwise. */
+  enoughUntil?: Ymd | null;
   maths: ItemMaths;
 }
 
