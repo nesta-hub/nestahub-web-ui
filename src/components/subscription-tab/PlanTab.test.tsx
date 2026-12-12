@@ -327,7 +327,7 @@ describe("the next delivery, when it runs out (AC 17, 19, 25a; design runout, sp
 });
 
 describe("an item's sheet (AC 35, 37; design item, usage, stop)", () => {
-  const openItem = async (name = "Manage Kisskids Diapers") => {
+  const openItem = async (name: string | RegExp = /^Kisskids Diapers/) => {
     fireEvent.click(await screen.findByRole("button", { name }));
     return screen.findByRole("dialog");
   };
@@ -372,7 +372,7 @@ describe("an item's sheet (AC 35, 37; design item, usage, stop)", () => {
 
   it("wipes: wipes per change", async () => {
     show(tab(activeMonthly()));
-    const sheet = within(await openItem("Manage Kisskids Baby Wipes"));
+    const sheet = within(await openItem(/^Kisskids Baby Wipes/));
     fireEvent.click(sheet.getByRole("button", { name: /Usage/ }));
     expect(sheet.getByText("How many wipes per change?")).toBeInTheDocument();
     const input = sheet.getByLabelText("Type a new number (1–10)");
@@ -452,7 +452,7 @@ describe("plan states (spec §5.2 Tab states; contract §6.1)", () => {
     expect(within(items).getAllByText("Delivery Mon 14 Dec")).toHaveLength(2);
 
     // Her sheet: the schedule, no usage to type.
-    fireEvent.click(within(items).getByRole("button", { name: "Manage Kisskids Diapers" }));
+    fireEvent.click(within(items).getByRole("button", { name: /^Kisskids Diapers/ }));
     const sheet = within(await screen.findByRole("dialog"));
     expect(sheet.getByText("Every 4 weeks, next Mon 14 Dec")).toBeInTheDocument();
     expect(sheet.queryByRole("button", { name: /Usage/ })).toBeNull();
@@ -501,7 +501,7 @@ describe("plan states (spec §5.2 Tab states; contract §6.1)", () => {
 
 describe("Change basket from the tab (AC 21, 22d; design basket, basket-short)", () => {
   const openBasket = async () => {
-    fireEvent.click(await screen.findByRole("button", { name: "Manage Kisskids Diapers" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Kisskids Diapers/ }));
     fireEvent.click(await screen.findByRole("button", { name: /^Basket/ }));
     return screen.findByRole("dialog", { name: "Your basket for 26 Dec" });
   };
@@ -572,7 +572,7 @@ describe("Change basket from the tab (AC 21, 22d; design basket, basket-short)",
     show(tab(activeMonthly({ buyerType: "runout", monthlyDay: null, next: { kind: "deliveries", split: false, deliveries: [delivery()] } }), {
       items: [tabItem({ plan: tabPlanItem({ basket: null, next: { ...tabPlanItem().next!, date: "2026-12-21", reminderDate: "2026-12-18" } }) }), tabWipesItem()],
     }));
-    fireEvent.click(await screen.findByRole("button", { name: "Manage Kisskids Diapers" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Kisskids Diapers/ }));
     const sheet = within(await screen.findByRole("dialog"));
     expect(sheet.queryByRole("button", { name: /^Basket/ })).toBeNull();
     expect(sheet.getByText("Next delivery").parentElement?.parentElement).toHaveTextContent("Delivery Mon 21 Dec · runs out Thu 24 Dec · reminder Fri 18 Dec");

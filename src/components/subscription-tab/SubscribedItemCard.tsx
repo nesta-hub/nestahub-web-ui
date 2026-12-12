@@ -20,7 +20,8 @@ export function SubscribedItemCard({ item, plan, onOpen }: { item: PlanItem; pla
   const packs = lines.some((l) => l.quantity > 0) ? packsText(lines) : null;
   return (
     <li className={cn(CARD, "list-none")}>
-      <button type="button" onClick={onOpen} aria-label={`Manage ${name}`} className={cn("w-full rounded-3xl p-4 text-left", FOCUS_RING)}>
+      {/* Named by what it shows, starting with the item's name (WCAG 2.5.3): no aria-label that would drop the rest. */}
+      <button type="button" onClick={onOpen} className={cn("w-full rounded-3xl p-4 text-left", FOCUS_RING)}>
         <span className="flex items-center gap-3">
           <PlanThumb url={item.imageUrl} className="h-11 w-11 rounded-[14px]" />
           <span className="min-w-0 flex-1">

@@ -194,7 +194,15 @@ describe("other plan states", () => {
     show(data(tabPlan({ id: "plan-1", state: "active", screen: "active", buyerType: "runout", empty: null }), { items: [item({ plan: planItem({ estimate: false }) })] }));
     expect(await screen.findByText("When it runs out")).toBeInTheDocument();
     expect(screen.getByText("Subscribed items")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Manage Kisskids Diapers" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Kisskids Diapers/ })).toBeInTheDocument();
+  });
+
+  it("an item card is named by what it shows, starting with the item's name (D13, WCAG 2.5.3 label in name)", async () => {
+    show(data(tabPlan({ id: "plan-1", state: "active", screen: "active", buyerType: "runout", empty: null }), { items: [item({ plan: planItem({ estimate: true }) })] }));
+    const card = await screen.findByRole("button", { name: /^Kisskids Diapers/ });
+    // Everything she sees on the card is in its name, in the same order (axe: label-content-name-mismatch).
+    expect(card).not.toHaveAttribute("aria-label");
+    expect(card).toHaveAccessibleName("Kisskids Diapers Size 3 Estimate 3 × Large pack Delivery Sat 26 Dec ₦52,800");
   });
 
   it("a paused plan has its own page (AC 34), not today's tab", async () => {
