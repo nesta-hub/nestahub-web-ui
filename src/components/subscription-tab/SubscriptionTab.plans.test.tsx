@@ -197,9 +197,10 @@ describe("other plan states", () => {
     expect(screen.getByRole("button", { name: "Manage Kisskids Diapers" })).toBeInTheDocument();
   });
 
-  it("a paused plan keeps today's tab for now", async () => {
+  it("a paused plan has its own page (AC 34), not today's tab", async () => {
     show(data(tabPlan({ id: "plan-1", state: "paused", screen: "paused", buyerType: "runout", empty: null }), { items: [item({ status: "paused", plan: planItem({ estimate: false, next: null }) })] }));
-    expect(await screen.findByText("Your subscribed items")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Your plan is paused" })).toBeInTheDocument();
+    expect(screen.queryByText("Your subscribed items")).toBeNull();
   });
 
   it("with plans off (no plan block) the tab is exactly today's", async () => {

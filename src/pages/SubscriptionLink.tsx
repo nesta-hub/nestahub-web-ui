@@ -65,10 +65,10 @@ export default function SubscriptionLink() {
     if (plans === "off") return <Navigate to="/subscriptions" replace />;
     if (action === "count") return <PlanCountPage token={token} />;
     if (action === "turn-on") {
-      // The tab, read with the plan link (her plan and items). Turning back on itself comes with the resume sheet (P3).
+      // The tab, read with the plan link (her plan and items), with the resume sheet open on a paused plan (AC 34).
       return (
         <Layout showNav={!(isMobile && payScreen)}>
-          <SubscriptionTab onPayScreen={setPayScreen} plans />
+          <SubscriptionTab linkAction="turn-on" onPayScreen={setPayScreen} plans />
         </Layout>
       );
     }

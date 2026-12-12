@@ -10,7 +10,7 @@ import { FOCUS_RING } from "./a11y";
 /**
  * The plan's part of the Subscription tab (NH-55): the line under the title, the count banner, and the card at the
  * top for the states that are not a next basket or delivery (that one is `PlanNextCard`): setup not finished, no
- * plan at all or stopped (revision 3), a fixed schedule, loading and a failed read.
+ * plan at all or stopped (revision 3), a fixed schedule, paused, loading and a failed read.
  */
 
 /**
@@ -148,6 +148,26 @@ function FixedPlan({ items }: { items: PlanItem[] }) {
   );
 }
 
+/**
+ * Paused (AC 34; design `paused`): after 2 silent cycles the plan waits for her. Nothing was cancelled. Turn back on
+ * opens the resume sheet ("Still about {n} a day?", then "How much is left?").
+ */
+function PausedPlan({ plan, onResume }: { plan: PlanTabView; onResume?: () => void }) {
+  const bySystem = plan.paused?.bySystem ?? true;
+  return (
+    <section id="plan" className={cn(SAGE, "p-5")} aria-label="Plan paused">
+      <div className="relative">
+        <span className={CHIP}>PAUSED</span>
+        <h2 className="mt-2 text-[22px] font-bold leading-7 tracking-[-0.02em] text-shop-ink">Your plan is paused</h2>
+        <p className="mt-1 text-[14px] text-[#34443A]">{bySystem ? "No reply to your last 2 reminders. Nothing was cancelled." : "No reminders until you turn it back on."}</p>
+        <button type="button" onClick={onResume} className={cn("mt-4 flex h-12 w-full items-center justify-center rounded-[24px] bg-shop-cta text-[14px] font-bold text-shop-cream hover:bg-shop-cta-hover", FOCUS_RING)}>
+          Turn back on
+        </button>
+      </div>
+    </section>
+  );
+}
+
 /** Reading her plan (design `loading`). */
 function LoadingPlan() {
   return (
@@ -173,16 +193,17 @@ function PlanError({ onRetry }: { onRetry?: () => void }) {
 }
 
 /** A stopped plan is shown as no plan (contract §6.1): she can set one up again. */
-type Variant = "empty" | "stopped" | "unfinished" | "fixed" | "loading" | "error";
+type Variant = "empty" | "stopped" | "unfinished" | "fixed" | "paused" | "loading" | "error";
 
 /**
  * The plan's card at the top of the tab, by state. An active or counting plan's card is the next basket or delivery
  * (`PlanNextCard`), which also says "Enough until" (D6) and when a basket is below what she needs (AC 22d).
  */
-export function PlanStateCard({ variant, plan, items = [], onRetry }: { variant: Variant; plan?: PlanTabView; items?: PlanItem[]; onRetry?: () => void }) {
+export function PlanStateCard({ variant, plan, items = [], onRetry, onResume }: { variant: Variant; plan?: PlanTabView; items?: PlanItem[]; onRetry?: () => void; onResume?: () => void }) {
   if (variant === "loading") return <LoadingPlan />;
   if (variant === "error" || !plan) return <PlanError onRetry={onRetry} />;
   if (variant === "empty" || variant === "stopped") return <EmptyPlan plan={plan} />;
   if (variant === "fixed") return <FixedPlan items={items} />;
+  if (variant === "paused") return <PausedPlan plan={plan} onResume={onResume} />;
   return <UnfinishedPlan />;
 }

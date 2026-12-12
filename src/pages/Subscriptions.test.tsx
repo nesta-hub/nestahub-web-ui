@@ -167,7 +167,7 @@ describe("a plan link: /subscriptions/start|restart|count|turn-on/<token>", () =
     ["start", "the plan setup with the-token"],
     ["restart", "the plan setup with the-token"],
     ["count", "the web count with the-token"],
-    ["turn-on", "the new Subscription tab signed-in"],
+    ["turn-on", "the new Subscription tab turn-on"],
   ])("%s opens its page, with no sign-in, and keeps the token as the plan token", (action, page) => {
     auth.value = { user: null, loading: false };
     status.value = "on";

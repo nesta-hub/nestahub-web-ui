@@ -28,7 +28,7 @@ import { ResumeDrawer } from "./ResumeDrawer";
 import { RunningLowSheet } from "./RunningLowSheet";
 
 /** Which link she came in by, when she came from a message. */
-export type LinkAction = "pay" | "edit" | "open" | "resume";
+export type LinkAction = "pay" | "edit" | "open" | "resume" | "turn-on";
 
 const LIVE = new Set(["scheduled", "asked", "paid"]);
 
@@ -92,7 +92,8 @@ export function SubscriptionTab({
   useEffect(() => () => onPayScreen?.(false), [onPayScreen]);
   const [changes, setChanges] = useState<{ boxId: string; startOn: "menu" | "location" } | null>(null);
   const [itemId, setItemId] = useState<string | null>(null);
-  const [resumeOpen, setResumeOpen] = useState(false);
+  // Turn back on: today's list of paused items, or a paused plan's own flow (AC 34).
+  const [resume, setResume] = useState<"items" | "plan" | null>(null);
   const [switchOpen, setSwitchOpen] = useState(false);
   const [basketOpen, setBasketOpen] = useState(false);
   const [lowOpen, setLowOpen] = useState(false);
@@ -116,8 +117,11 @@ export function SubscriptionTab({
     if (linkAction === "edit") {
       const target = data.boxes.find((b) => b.id === data.linkBoxId && b.editable) ?? data.boxes.find((b) => b.editable);
       if (target) setChanges({ boxId: target.id, startOn: "menu" });
+    } else if ((linkAction === "resume" || linkAction === "turn-on") && data.plan?.screen === "paused") {
+      // The plan's resume link (`/subscriptions/turn-on/:token`), or a box link, on a paused plan.
+      setResume("plan");
     } else if (linkAction === "resume" && data.items.some((i) => i.status === "paused")) {
-      setResumeOpen(true);
+      setResume("items");
     }
   }, [data, linkAction, linkHandled]);
 
@@ -217,7 +221,7 @@ export function SubscriptionTab({
   const nothingAfterSkip = !boxes.some((b) => b.status !== "skipped");
   const empty = !data || (data.items.length === 0 && boxes.length === 0);
   // Plans on (NH-55): the plan's own page for a plan being counted, active or on a fixed schedule; its card alone when
-  // setup is not finished; the Never run out page with no plan at all. A paused plan keeps today's tab for now.
+  // setup is not finished; the Never run out page with no plan at all; a paused plan's card with Turn back on.
   // Legacy items still show as today's rows under her plan items.
   const plan = data?.plan;
   const planItems = (data?.items ?? []).filter(isPlanItem);
@@ -241,7 +245,7 @@ export function SubscriptionTab({
       ? "empty"
       : plan.screen === "unfinished"
         ? "unfinished"
-        : plan.screen === "tracking" || ((plan.screen === "active" || plan.screen === "fixed") && planItems.length > 0)
+        : plan.screen === "tracking" || ((plan.screen === "active" || plan.screen === "fixed" || plan.screen === "paused") && planItems.length > 0)
           ? plan.screen
           : null;
 
@@ -336,6 +340,11 @@ export function SubscriptionTab({
             <PlanStateCard variant="fixed" plan={plan} items={planItems} />
             {/* Her fixed-schedule orders are today's boxes: the card to pay or change one stays as it is. */}
             {orderCards.length > 0 && <div className="mt-4 space-y-4">{orderCards.length === 1 ? orderCard(orderCards[0]) : <OrderCarousel>{orderCards.map(orderCard)}</OrderCarousel>}</div>}
+            <PlanItems items={planItems} legacy={legacyItems} plan={plan} onOpen={setItemId} />
+          </>
+        ) : plan && planCard === "paused" ? (
+          <>
+            <PlanStateCard variant="paused" plan={plan} onResume={() => setResume("plan")} />
             <PlanItems items={planItems} legacy={legacyItems} plan={plan} onOpen={setItemId} />
           </>
         ) : plan && planCard === "unfinished" && empty ? (
@@ -509,10 +518,27 @@ export function SubscriptionTab({
 
       <ResumeDrawer
         items={paused}
-        open={resumeOpen}
+        open={resume !== null}
         busy={busy}
-        onClose={() => setResumeOpen(false)}
+        onClose={() => setResume(null)}
         onResume={(id) => run(() => subscriptionBoxesApi.resume(accessToken, id))}
+        plan={
+          plan && resume === "plan"
+            ? {
+                plan,
+                items: planItems,
+                onTurnOn: async (input) => {
+                  setBusy(true);
+                  const done = await act(() => plansApi.resume(accessToken, input)).finally(() => setBusy(false));
+                  return done.ok ? done.value : null;
+                },
+                onPay: (boxId, totalKobo) => {
+                  setResume(null);
+                  void pay({ id: boxId, totalKobo });
+                },
+              }
+            : undefined
+        }
       />
     </div>
   );
