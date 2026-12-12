@@ -4,6 +4,7 @@ import { FOCUS_RING } from "@/components/subscription-tab/a11y";
 import { Thumb } from "@/components/subscription-tab/Thumb";
 import { captionFor, kindName, kindTitle, type PlanOffer } from "@/lib/plans";
 import { cn } from "@/lib/utils";
+import { formatKobo } from "@/utils/wallet";
 
 /** The pitch: the reminder is the hook; the one-tap pay link in it comes second. Nothing is charged automatically. */
 export const PITCH = "We'll remind you before you run out. Then pay in one tap, no reordering.";
@@ -93,6 +94,7 @@ export function PlanOfferOrderPlaced({
             <h1 className="mt-3.5 max-w-[22ch] text-[28px] font-extrabold leading-[34px] tracking-[-0.02em]">{heading}</h1>
             <p className="mt-1.5 text-[15px] leading-[22px] text-shop-muted">
               Order ID <b className="font-extrabold text-shop-ink">{orderId}</b>
+              {offer && <> · {formatKobo(offer.orderTotalKobo)}</>}
             </p>
             {deliverySummary && (
               <p className="mt-0.5 text-[13.5px] leading-5 text-shop-muted" data-testid="delivery-summary">

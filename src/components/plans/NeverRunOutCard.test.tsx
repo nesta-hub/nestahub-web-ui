@@ -64,7 +64,8 @@ describe("the order-placed screens", () => {
   it("phone, variant A: the card replaces What happens next and the two buttons", () => {
     inRouter(<CheckoutSuccessView orderId="NST-20417" deliverySummary="Community Delivery, Thu 3 Dec" subscribeDesign afterContent={<p>legacy offer</p>} planOffer={offer()} />);
     expect(screen.getByRole("heading", { name: "Order placed" })).toBeInTheDocument();
-    expect(screen.getByText("NST-20417")).toBeInTheDocument();
+    // The order's total after its ID, from the offer (orderTotalKobo).
+    expect(screen.getByText("NST-20417").closest("p")).toHaveTextContent("Order ID NST-20417 · ₦51,500");
     expect(screen.getByTestId("delivery-summary")).toHaveTextContent("Delivery: Community Delivery, Thu 3 Dec");
     expect(screen.getByText("We'll verify your payment and send a confirmation via Email. Please keep your phone handy!")).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Never run out" })).toBeInTheDocument();
@@ -86,6 +87,8 @@ describe("the order-placed screens", () => {
     inRouter(<CheckoutSuccessView orderId="NST-20417" subscribeDesign planOffer="loading" />);
     expect(screen.getByRole("status", { name: "Loading" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "View Order Status" })).toBeNull();
+    // No total until the offer has come.
+    expect(screen.getByText("NST-20417").closest("p")).toHaveTextContent(/^Order ID NST-20417$/);
   });
 
   it("desktop, variant A and B", () => {

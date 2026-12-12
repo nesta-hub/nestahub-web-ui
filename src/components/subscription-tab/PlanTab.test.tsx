@@ -102,6 +102,17 @@ describe("the plan line and How you buy (AC 4, 37: one choice for the whole plan
     expect(plans.change).toHaveBeenCalledWith("tok", { buyerType: "monthly", monthlyDay: 28, topUp: "add" });
   });
 
+  it("Once a month starts on the day the plan block suggests (settings), marked suggested", async () => {
+    plans.previewChange.mockImplementation(async (_t, input) => monthlyPreview({ monthlyDay: input.monthlyDay }));
+    show(tab(activeMonthly({ buyerType: "runout", monthlyDay: null, next: null, suggestedMonthlyDay: 25 })));
+    fireEvent.click(await screen.findByRole("button", { name: "Change" }));
+    const sheet = await screen.findByRole("dialog", { name: "How you buy" });
+    fireEvent.click(within(sheet).getByRole("radio", { name: /Once a month/ }));
+    expect(within(sheet).getByRole("radio", { name: /25th/ })).toHaveAttribute("aria-checked", "true");
+    expect(within(sheet).getByRole("radio", { name: /25th/ })).toHaveTextContent("· suggested");
+    await waitFor(() => expect(plans.previewChange).toHaveBeenLastCalledWith("tok", { buyerType: "monthly", monthlyDay: 25 }));
+  });
+
   it("only the day changes: the basket moves to the new day", async () => {
     plans.previewChange.mockResolvedValue(monthlyPreview({ topUp: null, monthlyDay: 31 }));
     show(tab(activeMonthly()));

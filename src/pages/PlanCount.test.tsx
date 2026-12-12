@@ -67,6 +67,15 @@ describe("the web count", () => {
     expect(await screen.findByRole("heading", { name: "Thanks, got it: 7" })).toBeInTheDocument();
     expect(api.saveCount).toHaveBeenCalledWith(null, { answers: [{ figure: "changes_per_day", variantId: null, value: 7 }] });
     expect(screen.getByText("We'll email you tomorrow at about 7pm for one more count.")).toBeInTheDocument();
+  });
+
+  it("the next count's hour is the one settings give (eveningHour)", async () => {
+    api.saveCount.mockResolvedValue(countView({ status: "waiting", evening: null, eveningDay: null, nextEvening: "2026-12-07", eveningHour: 20 }));
+    show();
+    await screen.findByText("Evening 1 of 2 · Sun 6 Dec");
+    fireEvent.change(field(), { target: { value: "7" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save today's count" }));
+    expect(await screen.findByText("We'll email you tomorrow at about 8pm for one more count.")).toBeInTheDocument();
     expect(screen.getByText("Evening 1 of 2 · Sun 6 Dec")).toBeInTheDocument();
   });
 
@@ -88,6 +97,24 @@ describe("the web count", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save today's count" }));
     expect(await screen.findByRole("heading", { name: "You use about 8 diapers a day" })).toBeInTheDocument();
     expect(screen.getByText(/Your diapers last until about/)).toHaveTextContent("Your diapers last until about Thu 24 Dec. We'll remind you Fri 18 Dec to pay for delivery on Mon 21 Dec.");
+  });
+
+  it("with her packs known, the result says how long they last, as the design does", async () => {
+    const done = (packs: Array<{ label: string; quantity: number }>) =>
+      countView({
+        status: "done",
+        evening: null,
+        eveningDay: null,
+        figures: [],
+        result: { items: [{ subscriptionId: "s1", kind: "diapers", dailyUse: 8, runOutDate: "2026-12-24", deliveryDate: "2026-12-21", reminderDate: "2026-12-18", basket: null }], topUp: null, packs },
+      });
+    api.count.mockResolvedValue(done([{ label: "Large pack", quantity: 2 }]));
+    const { unmount } = show();
+    expect(await screen.findByText(/last until about/)).toHaveTextContent("Your 2 packs last until about Thu 24 Dec. We'll remind you Fri 18 Dec to pay for delivery on Mon 21 Dec.");
+    unmount();
+    api.count.mockResolvedValue(done([{ label: "Large pack", quantity: 1 }]));
+    show();
+    expect(await screen.findByText(/lasts until about/)).toHaveTextContent("Your 1 pack lasts until about Thu 24 Dec.");
   });
 
   it("a monthly result shows the basket's covers-to, and points to the tab for the top-up", async () => {

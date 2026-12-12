@@ -8,7 +8,7 @@ import { BigButton } from "@/components/subscription-tab/BottomSheet";
 import { FOCUS_RING } from "@/components/subscription-tab/a11y";
 import { useAuth } from "@/contexts/AuthContext";
 import { plusDays } from "@/lib/planMaths";
-import { PLAN_CODES, PlanApiError, kindName, kindTitle, plansApi, type CountFigure, type CountView, type PlanKind, type Ymd } from "@/lib/plans";
+import { PLAN_CODES, PlanApiError, hourText, kindName, kindTitle, plansApi, type CountFigure, type CountView, type PlanKind, type Ymd } from "@/lib/plans";
 import { brandedName, clearPlanToken, formatDay } from "@/lib/subscriptionBoxes";
 import { cn } from "@/lib/utils";
 
@@ -162,6 +162,10 @@ function SageNote({ title, children }: { title: string; children: ReactNode }) {
 function Result({ view }: { view: CountView }) {
   const items = view.result?.items ?? [];
   const one = items.length === 1 ? items[0] : null;
+  // Her packs from the order she set up from: "Your 2 packs last until…" (design). Only for one item, as the api adds
+  // packs up by label across her items.
+  const packs = one ? (view.result?.packs ?? []).reduce((n, p) => n + p.quantity, 0) : 0;
+  const what = (kind: PlanKind) => (packs === 1 ? "Your 1 pack lasts" : packs > 1 ? `Your ${packs} packs last` : `Your ${kindName(kind)} last`);
   return (
     <SageNote title={one ? `You use about ${dailyUseWords(one.kind, one.dailyUse)} a day` : "Thanks, your counts are in"}>
       {items.map((item) => (
@@ -173,7 +177,7 @@ function Result({ view }: { view: CountView }) {
             </>
           ) : item.runOutDate ? (
             <>
-              Your {kindName(item.kind)} last until about <b className="text-shop-ink">{formatDay(item.runOutDate)}</b>.
+              {what(item.kind)} until about <b className="text-shop-ink">{formatDay(item.runOutDate)}</b>.
               {item.reminderDate && item.deliveryDate && ` We'll remind you ${formatDay(item.reminderDate)} to pay for delivery on ${formatDay(item.deliveryDate)}.`}
             </>
           ) : null}
@@ -271,7 +275,7 @@ export function PlanCountPage({ token }: { token: string }) {
   } else if (view.status === "waiting") {
     body = saved ? (
       <SageNote title={`Thanks, got it: ${saved.join(" and ")}`}>
-        <p>{view.nextEvening ? `We'll email you ${dayWord(view.nextEvening, view.today)} at about 7pm for one more count.` : "We'll email you for one more count."}</p>
+        <p>{view.nextEvening ? `We'll email you ${dayWord(view.nextEvening, view.today)} at about ${hourText(view.eveningHour)} for one more count.` : "We'll email you for one more count."}</p>
       </SageNote>
     ) : (
       <Notice title="Not yet">{view.nextEvening ? `Your count starts ${dayWord(view.nextEvening, view.today)}. We'll email you that evening.` : "We'll email you when it's time to count."}</Notice>

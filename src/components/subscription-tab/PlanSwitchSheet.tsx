@@ -77,7 +77,8 @@ interface Props {
  */
 export function PlanSwitchSheet({ open, onClose, plan, items, preview, onSave, busy }: Props) {
   const current = plan.buyerType ?? "monthly";
-  const startDay = () => dayChoiceFor(plan.monthlyDay ?? 26);
+  // Her own day, or the one settings suggest (the api's plan block, 26 by default).
+  const startDay = () => dayChoiceFor(plan.monthlyDay ?? plan.suggestedMonthlyDay);
   const [buyer, setBuyer] = useState<BuyerType>(current);
   const [day, setDay] = useState<DayChoice>(startDay().day);
   const [otherDay, setOtherDay] = useState<number | null>(startDay().otherDay);
@@ -136,7 +137,7 @@ export function PlanSwitchSheet({ open, onClose, plan, items, preview, onSave, b
               setDay(d);
               setOtherDay(other);
             }}
-            suggestedDay={26}
+            suggestedDay={plan.suggestedMonthlyDay}
           />
           <p className="mt-2 text-[12.5px] text-shop-muted">The day your basket arrives.</p>
         </div>
