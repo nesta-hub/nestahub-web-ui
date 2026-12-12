@@ -11,6 +11,8 @@ import { onSaleView, variantFor } from "@/components/subscription-tab/variantCho
 import { useCart } from "@/contexts/CartContext";
 import { useProductDetail } from "@/hooks/useCatalogue";
 import { useSubscribedItems } from "@/hooks/useSubscribedItems";
+import { usePlansEnabled } from "@/hooks/useSubscribeEnabled";
+import { PlanPriceLine } from "@/components/plans/PlanPriceLine";
 import { formatPrice } from "@/lib/api";
 import { apiProductToCatalogue, defaultSelectedAttrs } from "@/lib/catalogueAdapter";
 import { CloudinaryPresets } from "@/lib/cloudinary";
@@ -30,13 +32,16 @@ const smallCaps = "text-[10.5px] font-semibold uppercase leading-[14px] tracking
 /**
  * A product in the shop, as a full page (the new Subscribe experience on a phone): the picture, name and price, the
  * type and size, how many, and, for something she can subscribe to, the Subscribe card, which starts switched off.
- * The button puts it in her cart, subscribed or not; "Learn more" opens how Subscribe works in a bottom drawer.
+ * The button puts it in her cart, subscribed or not; "Learn more" opens how Subscribe works in a bottom drawer. With
+ * plans on (NH-55) there is no Subscribe card: one line with the selected pack's plan price, and a normal add.
  */
 export function ShopProductPage({ productKey, onBack, onAdded }: { productKey: string; onBack: () => void; onAdded: () => void }) {
   const navigate = useNavigate();
   const { addToCart, itemCount } = useCart();
   const { data: detail, isLoading } = useProductDetail(productKey);
-  const subscribedTo = useSubscribedItems(true);
+  // Plans on (NH-55 P5, AC 9): no Subscribe card and no "already subscribed" card, only the plan price line.
+  const plansOn = usePlansEnabled();
+  const subscribedTo = useSubscribedItems(!plansOn);
 
   const [picked, setPicked] = useState<Record<string, string> | null>(null);
   const [quantity, setQuantity] = useState(1);
@@ -77,8 +82,8 @@ export function ShopProductPage({ productKey, onBack, onAdded }: { productKey: s
   const unitPrice = variant?.price ?? null;
   const canAdd = !!variant && variant.isActive && unitPrice != null;
   // She already subscribes to this type and size: show that subscription, and only a one-time purchase.
-  const existing = subscribedTo(variant?.id);
-  const canSubscribe = !!variant?.isSubscribable && !existing;
+  const existing = plansOn ? null : subscribedTo(variant?.id);
+  const canSubscribe = !plansOn && !!variant?.isSubscribable && !existing;
   const subscribing = on && canSubscribe;
   const payUnit = variant?.subscriptionPrice && unitPrice != null && variant.subscriptionPrice < unitPrice ? variant.subscriptionPrice : null;
   const choice = ownChoice ?? startingChoice(variant?.recommendedFrequencyWeeks, quantity);
@@ -228,6 +233,8 @@ export function ShopProductPage({ productKey, onBack, onAdded }: { productKey: s
             <AlreadySubscribedCard item={existing} />
           </div>
         )}
+
+        {plansOn && <PlanPriceLine variant={variant} className="mx-5 mt-4" />}
 
         {/* Subscribe, for something she can subscribe to */}
         {canSubscribe && (

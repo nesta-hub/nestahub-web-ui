@@ -20,8 +20,8 @@ vi.mock("@/lib/lagosDay", async (original) => {
  * the old One-Time / Subscribe & Save choice exactly as it was when it is off.
  */
 
-const flag = vi.hoisted(() => ({ on: true }));
-vi.mock("@/hooks/useSubscribeEnabled", () => ({ useSubscribeEnabled: () => flag.on }));
+const flag = vi.hoisted(() => ({ on: true, plans: false }));
+vi.mock("@/hooks/useSubscribeEnabled", () => ({ useSubscribeEnabled: () => flag.on, usePlansEnabled: () => flag.on && flag.plans }));
 // She has no subscriptions here (the page that shows one she has is tested in ShopProductPage.test.tsx).
 vi.mock("@/hooks/useSubscribedItems", () => ({ useSubscribedItems: () => () => null }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -97,6 +97,7 @@ describe.each(PAGES)("the %s product page", (_name, Page) => {
     localStorage.clear();
     detailBox.value = DETAIL;
     flag.on = true;
+    flag.plans = false;
   });
 
   describe("with the new experience on", () => {
@@ -168,6 +169,39 @@ describe.each(PAGES)("the %s product page", (_name, Page) => {
       expect(cart()).toHaveLength(1);
       expect(cart()[0]).toMatchObject({ quantity: 2, isAutoRenew: false, renewalFrequency: null });
       expect(cart()[0]).not.toHaveProperty("frequencyWeeks");
+    });
+  });
+
+  describe("with plans on (NH-55 P5; AC 9, 9a): no Subscribe card, one plan price line", () => {
+    beforeEach(() => {
+      flag.plans = true;
+    });
+
+    it("shows the selected pack's plan price, with no input and no Subscribe card", () => {
+      show();
+      expect(screen.getByText(/set up a plan after your order/).closest("p")).toHaveTextContent("Never run out: set up a plan after your order. Plan price ₦4,500.");
+      expect(screen.queryByRole("switch", { name: "Subscribe to this item" })).not.toBeInTheDocument();
+      expect(screen.queryByText(/Subscribe & Save/)).not.toBeInTheDocument();
+    });
+
+    it("follows the selected pack, and says nothing for one that can't go on a plan", () => {
+      detailBox.value = {
+        ...(DETAIL as unknown as Record<string, unknown>),
+        availableAttributes: { Size: ["small", "medium", "large"] },
+        variants: [...(DETAIL.variants ?? []), variant({ id: "v-large", size: "large", display: "Large", price: 900_000, subscriptionPrice: 820_000 })],
+      };
+      show();
+      fireEvent.click(screen.getByRole("button", { name: "Large" }));
+      expect(screen.getByText(/set up a plan after your order/).closest("p")).toHaveTextContent("Plan price ₦8,200.");
+      fireEvent.click(screen.getByRole("button", { name: "Medium" }));
+      expect(screen.queryByText(/set up a plan after your order/)).not.toBeInTheDocument();
+    });
+
+    it("adds at the normal price, never on auto-renew (AC 9a)", () => {
+      show();
+      addToCart();
+      expect(cart()[0]).toMatchObject({ variantId: "v-small", quantity: 1, isAutoRenew: false });
+      expect(cart()[0].renewalFrequency ?? null).toBeNull();
     });
   });
 

@@ -13,6 +13,8 @@ vi.mock("@/lib/shareProduct", () => ({ shareProduct: share }));
 vi.mock("@/lib/metaPixel", () => ({ metaPixel: { addToCart: vi.fn() } }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 const mine = vi.hoisted(() => ({ items: [] as Array<Record<string, unknown>> }));
+const flag = vi.hoisted(() => ({ plans: false }));
+vi.mock("@/hooks/useSubscribeEnabled", () => ({ usePlansEnabled: () => flag.plans }));
 vi.mock("@/hooks/useSubscribedItems", async (original) => ({
   ...(await original<typeof import("@/hooks/useSubscribedItems")>()),
   useSubscribedItems: () => (variantId: string | undefined) => mine.items.find((i) => i.variantId === variantId) ?? null,
@@ -62,6 +64,7 @@ const cta = () => page().getByRole("button", { name: /^(Add to cart|Unavailable)
 
 beforeEach(() => {
   vi.clearAllMocks();
+  flag.plans = false;
   mine.items = [];
   localStorage.clear();
   detailBox.value = detail();
@@ -213,5 +216,32 @@ describe("something she already subscribes to (this type and size)", () => {
     fireEvent.click(within(page().getByRole("group", { name: "Size" })).getByRole("button", { name: "Size 3" }));
     expect(page().queryByRole("region", { name: "Your subscription" })).toBeNull();
     expect(page().getByRole("switch", { name: "Subscribe to this item" })).toBeInTheDocument();
+  });
+});
+
+describe("with plans on (NH-55 P5; AC 9, 9a)", () => {
+  beforeEach(() => {
+    flag.plans = true;
+  });
+
+  it("no Subscribe card and no already-subscribed card: one line with the selected pack's plan price", () => {
+    mine.items = [{ id: "s1", variantId: "eco-2", status: "active" }];
+    show();
+    expect(page().queryByRole("switch", { name: "Subscribe to this item" })).toBeNull();
+    expect(page().queryByText(/already subscribe/i)).toBeNull();
+    expect(page().getByText(/set up a plan after your order/).closest("p")).toHaveTextContent("Never run out: set up a plan after your order. Plan price ₦3,325.");
+  });
+
+  it("nothing for a pack that can't go on a plan", () => {
+    show();
+    fireEvent.click(within(page().getByRole("group", { name: "Size" })).getByRole("button", { name: "Size 3" }));
+    fireEvent.click(within(page().getByRole("group", { name: "Type" })).getByRole("button", { name: "Jumbo" }));
+    expect(page().queryByText(/set up a plan after your order/)).toBeNull();
+  });
+
+  it("Add to cart adds at the normal price, not on auto-renew", () => {
+    show();
+    fireEvent.click(cta());
+    expect(cart()[0]).toMatchObject({ variantId: "eco-2", isAutoRenew: false, unitPrice: 350_000 });
   });
 });

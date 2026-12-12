@@ -11,9 +11,10 @@ import { CloudinaryPresets } from "@/lib/cloudinary";
 import { ArrowLeft, ChevronRight, RefreshCw, Check, Share2, ZoomIn, X } from "lucide-react";
 import { toast } from "sonner";
 import { metaPixel } from "@/lib/metaPixel";
-import { useSubscribeEnabled } from "@/hooks/useSubscribeEnabled";
+import { usePlansEnabled, useSubscribeEnabled } from "@/hooks/useSubscribeEnabled";
 import { usePendingExtras } from "@/contexts/PendingExtrasContext";
 import { SubscribeCard } from "@/components/subscribe-card/SubscribeCard";
+import { PlanPriceLine } from "@/components/plans/PlanPriceLine";
 import { subscribeFields, type SubscribeChoice } from "@/components/subscribe-card/choice";
 
 async function shareProduct(title: string, slug: string) {
@@ -73,6 +74,8 @@ export function ProductDetailContent({
   const { data: detail, isLoading } = useProductDetail(productKey);
   // The new Subscribe experience: a card on this page instead of the One-Time / Subscribe & Save step.
   const subscribeOn = useSubscribeEnabled();
+  // Plans on (NH-55 P5, AC 9): no Subscribe card, only the plan price line; she sets a plan up after her order.
+  const plansOn = usePlansEnabled();
   // Shopping for the order she is about to pay ("Add extra items"): the page adds to that order, with no subscribing.
   const pending = usePendingExtras();
   const addingExtras = subscribeOn && !!pending.boxId;
@@ -120,7 +123,7 @@ export function ProductDetailContent({
 
   const unitPrice = variant?.price ?? null;
   const canAdd = !!variant && variant.isActive && unitPrice != null;
-  const canSubscribe = subscribeOn && !addingExtras && !!variant?.isSubscribable;
+  const canSubscribe = subscribeOn && !plansOn && !addingExtras && !!variant?.isSubscribable;
 
   // A size that cannot be subscribed to cannot carry a subscription choice made on another size.
   useEffect(() => {
@@ -396,6 +399,12 @@ export function ProductDetailContent({
                 </div>
               </div>
             </div>
+
+            {plansOn && !addingExtras && variant?.isSubscribable && (
+              <div className="px-6 pt-4">
+                <PlanPriceLine variant={variant} />
+              </div>
+            )}
 
             {canSubscribe && variant && (
               <div className="px-6 pt-4">

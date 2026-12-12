@@ -11,10 +11,11 @@ import { CloudinaryPresets } from "@/lib/cloudinary";
 import { ArrowLeft, RefreshCw, Check, Share2, ZoomIn, X, ShoppingBag } from "lucide-react";
 import { toast } from "sonner";
 import { metaPixel } from "@/lib/metaPixel";
-import { useSubscribeEnabled } from "@/hooks/useSubscribeEnabled";
+import { usePlansEnabled, useSubscribeEnabled } from "@/hooks/useSubscribeEnabled";
 import { usePendingExtras } from "@/contexts/PendingExtrasContext";
 import { SubscribeCard } from "@/components/subscribe-card/SubscribeCard";
 import { AlreadySubscribedCard } from "@/components/subscribe-card/AlreadySubscribed";
+import { PlanPriceLine } from "@/components/plans/PlanPriceLine";
 import { useSubscribedItems } from "@/hooks/useSubscribedItems";
 import { subscribeFields, type SubscribeChoice } from "@/components/subscribe-card/choice";
 
@@ -73,10 +74,12 @@ export function DesktopProductDetailContent({
   const { data: detail, isLoading } = useProductDetail(productKey);
   // The new Subscribe experience: a card on this page instead of the One-Time / Subscribe & Save choice.
   const subscribeOn = useSubscribeEnabled();
+  // Plans on (NH-55 P5, AC 9): no Subscribe card and no "already subscribed" card, only the plan price line.
+  const plansOn = usePlansEnabled();
   // Shopping for the order she is about to pay ("Add extra items"): the page adds to that order, with no subscribing.
   const pending = usePendingExtras();
   const addingExtras = subscribeOn && !!pending.boxId;
-  const subscribedTo = useSubscribedItems(subscribeOn && !addingExtras);
+  const subscribedTo = useSubscribedItems(subscribeOn && !plansOn && !addingExtras);
 
   const [selectedAttrs, setSelectedAttrs] = useState<Record<string, string>>({});
   const [quantity, setQuantity] = useState(1);
@@ -114,8 +117,8 @@ export function DesktopProductDetailContent({
   const unitPrice = variant?.price ?? null;
   const canAdd = !!variant && variant.isActive && unitPrice != null;
   // She already subscribes to this type and size: show that subscription, and only a one-time purchase.
-  const existing = subscribedTo(variant?.id);
-  const canSubscribe = subscribeOn && !addingExtras && !!variant?.isSubscribable && !existing;
+  const existing = plansOn ? null : subscribedTo(variant?.id);
+  const canSubscribe = subscribeOn && !plansOn && !addingExtras && !!variant?.isSubscribable && !existing;
 
   // A size that cannot be subscribed to cannot carry a subscription choice made on another size.
   useEffect(() => {
@@ -341,7 +344,13 @@ export function DesktopProductDetailContent({
         </div>
 
         {subscribeOn ? (
-          existing && !addingExtras ? (
+          plansOn ? (
+            !addingExtras && variant?.isSubscribable ? (
+              <div className="px-6 pt-5">
+                <PlanPriceLine variant={variant} />
+              </div>
+            ) : null
+          ) : existing && !addingExtras ? (
             <div className="px-6 pt-5">
               <AlreadySubscribedCard item={existing} />
             </div>
