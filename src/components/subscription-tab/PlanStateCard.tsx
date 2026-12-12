@@ -1,8 +1,8 @@
 import { Link } from "react-router-dom";
-import { AlertCircle, Plus, RefreshCw, Timer } from "lucide-react";
+import { AlertCircle, Info, Plus, RefreshCw, Timer, Undo2 } from "lucide-react";
 import { CARD, CHIP, EYEBROW_DARK, PlanThumb, SAGE } from "@/components/plans/kit";
 import { plusDays } from "@/lib/planMaths";
-import { hourText, kindsWords, monthlyDayText, type PlanItem, type PlanTabView } from "@/lib/plans";
+import { hourText, kindTitle, kindsWords, monthlyDayText, type PlanItem, type PlanTabView, type SizeSwitchView } from "@/lib/plans";
 import { brandedName, formatDay } from "@/lib/subscriptionBoxes";
 import { cn } from "@/lib/utils";
 import { FOCUS_RING } from "./a11y";
@@ -48,6 +48,36 @@ export function TrackingBanner({ plan }: { plan: PlanTabView }) {
         </b>
         {t.channel === "email" ? "We'll email you a link to answer." : "We'll ask on WhatsApp."} Dates are estimates until then.
       </span>
+    </div>
+  );
+}
+
+/**
+ * Size switched by an order (AC 31, spec §2.9; design `size-switched`): she bought another size of a plan product, so
+ * the item follows it. Undo puts it back, for 14 days (`POST /plans/items/:id/size-undo`).
+ */
+export function SizeSwitchedCard({ change, items, busy, onUndo }: { change: SizeSwitchView; items: PlanItem[]; busy: boolean; onUndo: () => void }) {
+  const item = items.find((i) => i.id === change.subscriptionId);
+  const what = item ? kindTitle(item.plan.kind) : "Your item";
+  return (
+    <div role="status" className="mb-4 flex items-center gap-3 rounded-[18px] border border-shop-line bg-white p-3.5 text-[13px] leading-[18px]">
+      <Info className="h-4 w-4 shrink-0 text-shop-brown" aria-hidden="true" />
+      <span className="min-w-0 flex-1">
+        <b className="block text-[14px]">
+          {what} moved to {change.toSize}
+        </b>
+        You bought {change.toSize}, so your plan follows.
+      </span>
+      <button
+        type="button"
+        disabled={busy}
+        onClick={onUndo}
+        aria-label={`Undo: back to ${change.fromSize}`}
+        className={cn("flex h-10 shrink-0 items-center gap-1.5 rounded-full border border-shop-line px-3.5 text-[13px] font-semibold disabled:opacity-50", FOCUS_RING)}
+      >
+        <Undo2 className="h-4 w-4" aria-hidden="true" />
+        Undo
+      </button>
     </div>
   );
 }

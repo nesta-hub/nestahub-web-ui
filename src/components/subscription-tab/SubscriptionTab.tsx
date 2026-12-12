@@ -16,7 +16,7 @@ import { ItemRow } from "./ItemRow";
 import { MakeChangesDrawer } from "./MakeChangesDrawer";
 import { NextOrderCard, PlanNextCard, SkippedCard, SkippedOrderCard } from "./NextOrderCard";
 import { OrderCarousel } from "./OrderCarousel";
-import { PlanHeaderLine, PlanStateCard, SubscribeToMoreLink, TrackingBanner } from "./PlanStateCard";
+import { PlanHeaderLine, PlanStateCard, SizeSwitchedCard, SubscribeToMoreLink, TrackingBanner } from "./PlanStateCard";
 import { EYEBROW_DARK } from "@/components/plans/kit";
 import { ChangeBasketSheet } from "@/components/plan-setup/ChangeBasketSheet";
 import { TopUpCard } from "@/components/plan-setup/PlanConfirmStep";
@@ -322,6 +322,14 @@ export function SubscriptionTab({
       </div>
 
       <div className="px-5 pt-4">
+        {/* Size switched by an order, with Undo (AC 31), above the plan's card on her plan page. */}
+        {!isLoading &&
+          !error &&
+          plan &&
+          (planCard === "active" || planCard === "tracking" || planCard === "fixed" || planCard === "paused") &&
+          plan.sizeSwitches.map((change) => (
+            <SizeSwitchedCard key={change.subscriptionId} change={change} items={planItems} busy={busy} onUndo={() => void run(() => plansApi.sizeUndo(accessToken, change.subscriptionId))} />
+          ))}
         {isLoading ? (
           plansOn ? <PlanStateCard variant="loading" /> : <Skeleton />
         ) : error && plansOn ? (
