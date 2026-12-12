@@ -62,10 +62,14 @@ export function daysShort(coversToDate: Ymd, nextMonthlyDate: Ymd): number {
   return Math.max(0, daysBetween(coversToDate, nextMonthlyDate));
 }
 
-/** An edited basket, as the Change sheet shows it: units, price, lasts till, and days short of the next monthly day. */
-export function basketOutcome(maths: BasketMaths, quantities: Readonly<Record<string, number>>) {
+/**
+ * An edited basket, as the Change sheet shows it: units, price, lasts till, and days short of the next monthly day.
+ * Lasts till counts from the day the basket is delivered (§2.4), `deliveryDate`: the basket's own day when it is
+ * delivered before her monthly day (a Running low resize keeps it on 22 Dec for her 26th), never the monthly day.
+ */
+export function basketOutcome(maths: BasketMaths, quantities: Readonly<Record<string, number>>, deliveryDate: Ymd = maths.deliveryDate) {
   const totals = basketTotals(maths.packs, quantities);
-  const lastsTo = coversTo(maths.deliveryDate, totals.units, maths.leftoverAtDelivery, maths.dailyUse);
+  const lastsTo = coversTo(deliveryDate, totals.units, maths.leftoverAtDelivery, maths.dailyUse);
   return { ...totals, coversTo: lastsTo, shortDays: daysShort(lastsTo, maths.nextMonthlyDate) };
 }
 

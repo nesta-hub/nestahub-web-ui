@@ -102,7 +102,8 @@ export function ChangeBasketSheet({ open, onClose, basket, products, remind, onS
   });
 
   const outcomes = basket.items.map((item, n) => {
-    const local = basketOutcome(item.maths, draft[item.variantId] ?? {});
+    // Lasts till counts from the basket's delivery day (§2.4), which can be before her monthly day (R1-2).
+    const local = basketOutcome(item.maths, draft[item.variantId] ?? {}, basket.date);
     const server = previews[n]?.data;
     const current = server && same(settled[item.variantId] ?? {}, draft[item.variantId] ?? {});
     return { item, outcome: current ? { ...local, coversTo: server.coversTo, shortDays: server.shortDays } : local };

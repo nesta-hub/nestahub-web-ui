@@ -563,6 +563,30 @@ describe("Change basket from the tab (AC 21, 22d; design basket, basket-short)",
     await waitFor(() => expect(closed("Your basket for 26 Dec")).toBe(true));
   });
 
+  it("a basket delivered before her monthly day lasts till its delivery day + floor(units ÷ d), not the monthly day's (§2.4, R1-2)", async () => {
+    // Bisi after Running low: her basket stays on Tue 22 Dec for her 26th, resized to 9 × Large (756) at 21 a day, nothing
+    // left. 22 Dec + floor(756 ÷ 21) = 36 days = Wed 27 Jan; counted from the 26th it would wrongly be Sun 31 Jan.
+    const bisi = tabPlanItem({
+      dailyUse: 21,
+      basket: {
+        ...tabPlanItem().basket!,
+        lines: [packLine(LARGE, 9), packLine(SMALL, 0)],
+        suggested: [packLine(LARGE, 9), packLine(SMALL, 0)],
+        unitsTotal: 756,
+        coversTo: "2027-01-27",
+        maths: { dailyUse: 21, deliveryDate: "2026-12-26", leftoverAtDelivery: 0, nextMonthlyDate: "2027-01-26", packs: [LARGE, SMALL] },
+      },
+    });
+    const base = activeMonthly();
+    const next = base.next as Extract<NonNullable<typeof base.next>, { kind: "basket" }>;
+    show(tab(activeMonthly({ next: { ...next, date: "2026-12-22", coversTo: "2027-01-27", topUp: null } }), { items: [tabItem({ plan: bisi }), tabWipesItem()] }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Kisskids Diapers/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Basket/ }));
+    const sheet = within(await screen.findByRole("dialog", { name: "Your basket for 22 Dec" }));
+    expect(sheet.getByText("Lasts till Wed 27 Jan")).toBeInTheDocument();
+    expect(sheet.queryByText("Lasts till Sun 31 Jan")).toBeNull();
+  });
+
   it("Back to our suggestion on a basket she had cut: the item goes back to the suggestion (lines null)", async () => {
     const cut = tabPlanItem({ basket: { ...tabPlanItem().basket!, lines: [packLine(LARGE, 2), packLine(SMALL, 0)], overridden: true, coversTo: "2027-01-19", shortDays: 7 } });
     show(tab(activeMonthly(), { items: [tabItem({ plan: cut }), tabWipesItem()] }));

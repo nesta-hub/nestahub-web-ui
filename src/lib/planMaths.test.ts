@@ -72,6 +72,15 @@ describe('the monthly basket (AC 20, 21, 22d)', () => {
     expect(basketTotals([LARGE, SMALL], { L: 1 })).toEqual({ units: 84, priceKobo: 1_760_000, packs: 1 });
   });
 
+  it('covers-to counts from the delivery day, not the monthly day (§2.4, R1-2: QA\'s numbers)', () => {
+    // Bisi after Running low: 9 × Large (756) delivered 22 Dec for her 26th, 21 a day, nothing left: 22 Dec + 36 = 27 Jan.
+    expect(coversTo('2026-12-22', 756, 0, 21)).toBe('2027-01-27');
+    const maths: BasketMaths = { dailyUse: 21, deliveryDate: '2026-12-26', leftoverAtDelivery: 0, nextMonthlyDate: '2027-01-26', packs: [LARGE] };
+    // The basket's own delivery day wins over a monthly day in the maths: 27 Jan, not 31 Jan.
+    expect(basketOutcome(maths, { L: 9 }, '2026-12-22').coversTo).toBe('2027-01-27');
+    expect(basketOutcome(maths, { L: 9 }).coversTo).toBe('2027-01-31');
+  });
+
   it('covers-to rounds down a fraction of a day, and days short is never negative', () => {
     expect(coversTo('2026-12-26', 252, 24, 8)).toBe('2027-01-29'); // 276 ÷ 8 = 34.5 → 34
     expect(daysShort('2027-01-29', '2027-01-26')).toBe(0);
