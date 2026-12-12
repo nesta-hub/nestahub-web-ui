@@ -432,7 +432,7 @@ describe("plan states (spec §5.2 Tab states; contract §6.1)", () => {
   it("fixed schedule (AC 39, 40): Make your dates fit your baby, Answer 2 quick questions (setup, fixed count), her old dates; no Change", async () => {
     const fixedItem = (over: Parameters<typeof tabItem>[0]) => ({ ...over, nextDue: "2026-12-14", plan: { ...(over?.plan ?? tabPlanItem()), usageMode: "fixed" as const, usageSource: "fixed" as const, dailyUse: null, next: null, basket: null } });
     show(
-      tab(activeMonthly({ state: "fixed", screen: "fixed", next: null }), {
+      tab(activeMonthly({ state: "fixed", screen: "fixed", canCount: true, next: null }), {
         items: [tabItem(fixedItem({ quantity: 2 })), tabWipesItem(fixedItem({ quantity: 1, unitPriceKobo: 620_000, plan: tabWipesPlanItem() }))],
       }),
     );
@@ -457,6 +457,29 @@ describe("plan states (spec §5.2 Tab states; contract §6.1)", () => {
     const sheet = within(await screen.findByRole("dialog"));
     expect(sheet.getByText("Every 4 weeks, next Mon 14 Dec")).toBeInTheDocument();
     expect(sheet.queryByRole("button", { name: /Usage/ })).toBeNull();
+  });
+
+  // Q3 (NH-55 round 1b): a plan with nothing she can count (soap only) is never invited to count.
+  it.each([
+    ["canCount false (soap only): no questions offered", false, false],
+    ["canCount true: the questions are offered", true, true],
+    ["canCount absent (an older api): the questions are offered", undefined, true],
+  ] as const)("fixed schedule, %s", async (_name, canCount, offered) => {
+    const fixed = tabItem({ nextDue: "2026-12-14", plan: { ...tabPlanItem(), usageMode: "fixed", usageSource: "fixed", dailyUse: null, next: null, basket: null } });
+    const plan = activeMonthly({ state: "fixed", screen: "fixed", next: null });
+    show(tab(canCount === undefined ? plan : { ...plan, canCount }, { items: [fixed] }));
+    const card = await screen.findByRole("region", { name: "Fixed schedule" });
+    expect(within(card).getByText("FIXED SCHEDULE")).toBeInTheDocument();
+    if (offered) {
+      expect(within(card).getByRole("heading", { name: "Make your dates fit your baby" })).toBeInTheDocument();
+      expect(within(card).getByRole("link", { name: "Answer 2 quick questions" })).toHaveAttribute("href", "/subscriptions/setup");
+      expect(within(card).getByText("Until then: every 4 weeks, next Mon 14 Dec.")).toBeInTheDocument();
+    } else {
+      expect(within(card).queryByRole("heading", { name: "Make your dates fit your baby" })).toBeNull();
+      expect(within(card).queryByRole("link", { name: "Answer 2 quick questions" })).toBeNull();
+      expect(card).not.toHaveTextContent("Two quick questions");
+      expect(within(card).getByText("Every 4 weeks, next Mon 14 Dec.")).toBeInTheDocument();
+    }
   });
 
   it("a fixed schedule's box that asks to be paid keeps today's order card", async () => {

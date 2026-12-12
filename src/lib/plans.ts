@@ -332,6 +332,11 @@ export interface PlanTabView {
   firstMonthlyDate: Ymd | null;
   nextMonthlyDate: Ymd | null;
   noWhatsapp: boolean;
+  /**
+   * Fixed schedule: she has an item she can count (diapers, wipes or formula), so the card offers "Answer 2 quick
+   * questions". False when every item is something else (soap…, Q3: never counted). Absent from an older api: offer it.
+   */
+  canCount?: boolean;
   tracking: { eveningNumber: 1 | 2; nextEvening: Ymd; hour: number; channel: 'whatsapp' | 'email'; figures: FigureView[] } | null;
   setupCancelled: { at: Iso; answersKept: true } | null;
   paused: { at: Iso; bySystem: boolean; silentCycles: number } | null;

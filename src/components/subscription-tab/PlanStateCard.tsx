@@ -151,12 +151,23 @@ function UnfinishedPlan() {
 /**
  * Moved over at release on a Fixed schedule (AC 39, 40): her old dates and packs carry on until she answers two
  * questions, which turns it into a usage plan (setup mode fixed_count: `/subscriptions/setup` with no order).
+ * A plan with nothing she can count (soap only, Q3) keeps its dates with no questions offered.
  */
-function FixedPlan({ items }: { items: PlanItem[] }) {
+function FixedPlan({ items, canCount = true }: { items: PlanItem[]; canCount?: boolean }) {
   const kinds = [...new Set(items.map((i) => i.plan.kind))];
   const last = kinds.length === 1 && kinds[0] === "formula" ? "lasts" : "last";
   const soonest = [...items].filter((i) => i.nextDue).sort((a, b) => (a.nextDue as string).localeCompare(b.nextDue as string))[0];
-  const until = soonest ? `Until then: ${soonest.frequencyLabel.charAt(0).toLowerCase()}${soonest.frequencyLabel.slice(1)}, next ${formatDay(soonest.nextDue as string)}.` : null;
+  const schedule = soonest ? `${soonest.frequencyLabel.charAt(0).toLowerCase()}${soonest.frequencyLabel.slice(1)}, next ${formatDay(soonest.nextDue as string)}.` : null;
+  if (!canCount)
+    return (
+      <section id="plan" className={cn(SAGE, "p-5")} aria-label="Fixed schedule">
+        <div className="relative">
+          <span className={CHIP}>FIXED SCHEDULE</span>
+          {schedule && <p className="mt-2 text-[14px] leading-5 text-[#34443A]">{schedule.charAt(0).toUpperCase() + schedule.slice(1)}</p>}
+        </div>
+      </section>
+    );
+  const until = schedule ? `Until then: ${schedule}` : null;
   return (
     <section id="plan" className={cn(SAGE, "p-5")} aria-label="Fixed schedule">
       <div className="relative">
@@ -233,7 +244,7 @@ export function PlanStateCard({ variant, plan, items = [], onRetry, onResume }: 
   if (variant === "loading") return <LoadingPlan />;
   if (variant === "error" || !plan) return <PlanError onRetry={onRetry} />;
   if (variant === "empty" || variant === "stopped") return <EmptyPlan plan={plan} />;
-  if (variant === "fixed") return <FixedPlan items={items} />;
+  if (variant === "fixed") return <FixedPlan items={items} canCount={plan.canCount} />;
   if (variant === "paused") return <PausedPlan plan={plan} onResume={onResume} />;
   return <UnfinishedPlan />;
 }
