@@ -32,6 +32,28 @@ import { resolveOutcomeCopy, type CtaAction } from "@/lib/giftOutcomeCopy";
 
 type DeliveryMethod = "pickup" | "address";
 
+/**
+ * A placed order's screen (payment, or the order-placed screen), kept in this history entry's state (D4).
+ *
+ * The cart is emptied as soon as the order exists, so a view that mounts again (a reload, a dev-server refresh,
+ * Back from the next page) and only had its own state to go on saw an empty cart and sent her to the shop, taking
+ * the "Never run out" card with it. The history entry survives all of those, as the phone's `?order=` URL does.
+ */
+interface PlacedOrder {
+  orderNumber: string;
+  totalAmount: number;
+  deliverySummary: string | null;
+  screen: "payment" | "success";
+  deliveryMethod: DeliveryMethod | null;
+  paymentOption: PaymentOption | null;
+  awaitingConfirmation: boolean;
+  paidInFull: boolean;
+}
+
+function placedOrderIn(state: unknown): PlacedOrder | null {
+  return (state as { placedOrder?: PlacedOrder } | null)?.placedOrder ?? null;
+}
+
 export interface CheckoutProceedParams {
   fullName: string;
   phoneNumber: string;
@@ -91,15 +113,17 @@ export function DesktopCheckoutView({
   const navigate = useNavigate();
   const location = useLocation();
   const { user, session, walletBalance } = useAuth();
+  // The order this history entry already placed, if any: its screen comes back as it was (D4).
+  const [placed] = useState(() => placedOrderIn(location.state));
 
-  const [deliveryMethod, setDeliveryMethod] = useState<DeliveryMethod | null>(null);
+  const [deliveryMethod, setDeliveryMethod] = useState<DeliveryMethod | null>(placed?.deliveryMethod ?? null);
   const [pickupStation, setPickupStation] = useState<PickupStation | null>(null);
   const [address, setAddress] = useState<string | null>(null);
   const [addressLat, setAddressLat] = useState<number | null>(null);
   const [addressLng, setAddressLng] = useState<number | null>(null);
-  const [paymentOption, setPaymentOption] = useState<PaymentOption | null>(null);
+  const [paymentOption, setPaymentOption] = useState<PaymentOption | null>(placed?.paymentOption ?? null);
   // Set when the wallet and/or a gift card covered the whole order (nothing left to verify).
-  const [paidInFull, setPaidInFull] = useState(false);
+  const [paidInFull, setPaidInFull] = useState(placed?.paidInFull ?? false);
 
   // What delivery costs at the chosen address, and when, as the server works it out
   const delivery = useDeliveryOptions(
@@ -110,18 +134,34 @@ export function DesktopCheckoutView({
   const [fullName, setFullName] = useState("");
   const [phoneNumber, setPhoneNumber] = useState("");
 
-  const [showPayment, setShowPayment] = useState(false);
-  const [showSuccess, setShowSuccess] = useState(false);
+  const [showPayment, setShowPayment] = useState(placed?.screen === "payment");
+  const [showSuccess, setShowSuccess] = useState(placed?.screen === "success");
   // Only a bank transfer has a payment to confirm — see Checkout.tsx.
-  const [awaitingConfirmation, setAwaitingConfirmation] = useState(false);
-  const [orderNumber, setOrderNumber] = useState<string | null>(null);
-  const [serverTotalAmount, setServerTotalAmount] = useState<number | null>(null);
+  const [awaitingConfirmation, setAwaitingConfirmation] = useState(placed?.awaitingConfirmation ?? false);
+  const [orderNumber, setOrderNumber] = useState<string | null>(placed?.orderNumber ?? null);
+  const [serverTotalAmount, setServerTotalAmount] = useState<number | null>(placed?.totalAmount ?? null);
   // How and when the order is being delivered, as the server stored it
-  const [deliverySummary, setDeliverySummary] = useState<string | null>(null);
+  const [deliverySummary, setDeliverySummary] = useState<string | null>(placed?.deliverySummary ?? null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   const contactRef = useRef<HTMLDivElement>(null);
+
+  // The latest location, for the async order handler: what the page carried in its state is kept alongside.
+  const locationRef = useRef(location);
+  useEffect(() => {
+    locationRef.current = location;
+  });
+
+  /**
+   * Remember (or forget, with null) the placed order's screen in this history entry. Called in the same handler
+   * that changes the screen, before the cart is emptied, so there is never a moment when a fresh view would find
+   * neither the cart nor the order.
+   */
+  const keepPlacedOrder = (next: PlacedOrder | null) => {
+    const { pathname, search, hash, state } = locationRef.current;
+    navigate({ pathname, search, hash }, { replace: true, state: { ...((state as object | null) ?? {}), placedOrder: next } });
+  };
 
   useEffect(() => {
     if (user) {
@@ -131,7 +171,7 @@ export function DesktopCheckoutView({
   }, [user]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    if (!enableResumeFlow) return;
+    if (!enableResumeFlow || placed) return;
     const state = location.state as { resumeOrderNumber?: string; resumeAmount?: number } | null;
     if (state?.resumeOrderNumber) {
       setOrderNumber(state.resumeOrderNumber);
@@ -195,10 +235,22 @@ export function DesktopCheckoutView({
         deliveryAddress: deliveryMethod === "address" ? address : null,
         deliveryFields: deliveryMethod === "address" ? delivery.orderFields : null,
       });
+      const summary = describeOrderDelivery(result);
       setOrderNumber(result.orderNumber);
       setServerTotalAmount(result.totalAmount);
-      setDeliverySummary(describeOrderDelivery(result));
-      if (paymentOption === "pay-on-delivery") {
+      setDeliverySummary(summary);
+      const payOnDelivery = paymentOption === "pay-on-delivery";
+      keepPlacedOrder({
+        orderNumber: result.orderNumber,
+        totalAmount: result.totalAmount,
+        deliverySummary: summary,
+        screen: payOnDelivery ? "success" : "payment",
+        deliveryMethod,
+        paymentOption,
+        awaitingConfirmation: false,
+        paidInFull: false,
+      });
+      if (payOnDelivery) {
         metaPixel.purchase({ value: result.totalAmount / 100, currency: 'NGN', order_id: result.orderNumber });
         setShowSuccess(true);
       } else {
@@ -228,7 +280,22 @@ export function DesktopCheckoutView({
   const plansOn = usePlansEnabled();
   const planOffer = usePlanOffer(orderNumber, showSuccess && !!offerSubscription && !(awaitingConfirmation && pollState === "waiting"));
 
+  /** The placed order as it is now, moved to the order-placed screen. */
+  const placedOrderSuccess = (paid: Pick<PlacedOrder, "awaitingConfirmation" | "paidInFull">): PlacedOrder | null =>
+    orderNumber
+      ? {
+          orderNumber,
+          totalAmount: serverTotalAmount ?? grandTotal,
+          deliverySummary,
+          screen: "success",
+          deliveryMethod,
+          paymentOption,
+          ...paid,
+        }
+      : null;
+
   const handlePaymentConfirmedInternal = () => {
+    keepPlacedOrder(placedOrderSuccess({ awaitingConfirmation: true, paidInFull: false }));
     setShowPayment(false);
     setAwaitingConfirmation(true);
     setShowSuccess(true);
@@ -237,6 +304,7 @@ export function DesktopCheckoutView({
   // DesktopCheckoutPaymentView has already told the server (markPaymentMade) by the time this
   // runs, so the order is settled: there is no transfer left to verify.
   const handleGiftCardFullCoverage = () => {
+    keepPlacedOrder(placedOrderSuccess({ awaitingConfirmation: false, paidInFull: true }));
     setPaidInFull(true);
     setShowPayment(false);
     setShowSuccess(true);
@@ -251,7 +319,10 @@ export function DesktopCheckoutView({
         walletBalance={walletBalance ?? 0}
         onPaymentConfirmed={handlePaymentConfirmedInternal}
         onGiftCardFullCoverage={handleGiftCardFullCoverage}
-        onBack={() => setShowPayment(false)}
+        onBack={() => {
+          keepPlacedOrder(null);
+          setShowPayment(false);
+        }}
         title="Complete payment"
         backLabel="Back to checkout"
       />
