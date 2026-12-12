@@ -24,10 +24,10 @@ describe("setExtras (NH-55 P0: the box version)", () => {
     expect(JSON.parse(init.body)).toEqual({ items: [{ variantId: "v1", quantity: 2 }], expectedVersion: 4 });
   });
 
-  it("leaves the version out when there is none to send", async () => {
-    answer(200, { version: 5 });
-    await subscriptionBoxesApi.setExtras("tok", "b1", [{ variantId: "v1", quantity: 2 }]);
-    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ items: [{ variantId: "v1", quantity: 2 }] });
+  it("always needs the version: the api refuses extras without one (checked by tsc -b)", () => {
+    // @ts-expect-error expectedVersion is required, so no call can leave it out and get last-write-wins.
+    const withoutVersion = () => subscriptionBoxesApi.setExtras("tok", "b1", [{ variantId: "v1", quantity: 2 }]);
+    expect(withoutVersion).toBeTypeOf("function");
   });
 
   it("turns the server's 'this box changed' into an error the sheet can recognise", async () => {

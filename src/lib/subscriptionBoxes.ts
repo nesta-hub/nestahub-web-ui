@@ -430,11 +430,12 @@ export const subscriptionBoxesApi = {
    * Set how many of each of these she wants as one-time extras in this box (0 removes it). Safe to repeat.
    * `expectedVersion` is the box's version as she saw it: if the box changed since (say, extras added on another
    * device), nothing is saved and the answer is a 409 BOX_CHANGED, so one device cannot quietly undo the other.
+   * Always sent: the api refuses extras without it (NH-55 fix round 1).
    */
-  setExtras: (accessToken: string | null | undefined, boxId: string, items: ExtraInput[], expectedVersion?: number) =>
+  setExtras: (accessToken: string | null | undefined, boxId: string, items: ExtraInput[], expectedVersion: number) =>
     boxFetch<{ version: number }>(`/${boxId}/extras`, accessToken, {
       method: 'POST',
-      body: (expectedVersion === undefined ? { items } : { items, expectedVersion }) as unknown as Json,
+      body: { items, expectedVersion } as unknown as Json,
     }),
 
   removeExtra: (accessToken: string | null | undefined, boxId: string, lineId: string) =>
