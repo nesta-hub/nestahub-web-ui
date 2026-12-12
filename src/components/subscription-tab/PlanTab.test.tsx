@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -57,6 +57,26 @@ beforeEach(() => {
 });
 
 describe("the plan line and How you buy (AC 4, 37: one choice for the whole plan)", () => {
+  it("Change opens How you buy as a modal dialog that takes the keyboard focus; Escape gives it back to Change (D10)", async () => {
+    show(tab(activeMonthly()));
+    const trigger = await screen.findByRole("button", { name: "Change" });
+    trigger.focus();
+    fireEvent.click(trigger);
+    const sheet = await screen.findByRole("dialog", { name: "How you buy" });
+
+    expect(sheet).toHaveAttribute("aria-modal", "true");
+    await waitFor(() => expect(sheet).toContainElement(document.activeElement as HTMLElement));
+
+    fireEvent.keyDown(sheet, { key: "Escape" });
+    await waitFor(() => expect(closed("How you buy")).toBe(true));
+    // The slide away ends (jsdom runs no CSS animations), and the sheet leaves the page.
+    const animationName = getComputedStyle(sheet).animationName;
+    act(() => {
+      sheet.dispatchEvent(Object.assign(new Event("animationend"), { animationName }));
+    });
+    await waitFor(() => expect(document.activeElement).toBe(trigger));
+  });
+
   it("Change opens the sheet; switching to When it runs out shows every item replanned, then saves for the whole plan", async () => {
     plans.previewChange.mockResolvedValue(runoutPreview());
     show(tab(activeMonthly()));

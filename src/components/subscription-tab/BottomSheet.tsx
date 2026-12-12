@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from "@/components/ui/drawer";
 import { FOCUS_RING } from "./a11y";
 
@@ -18,11 +18,32 @@ interface Props {
 /**
  * A bottom drawer in the subscription style: no X and no back arrow, tap outside or drag
  * down to close. One drawer holds a whole flow, with its content swapping inside it.
+ *
+ * A modal dialog for the keyboard and screen readers (D10): named by its title, `aria-modal`, and focus moves onto
+ * the sheet itself when it opens (vaul leaves it on the page behind), so Tab starts inside and the sheet is announced,
+ * without focusing a field and bringing up the phone's keyboard. Escape closes it and focus goes back to the button
+ * that opened it.
  */
 export function BottomSheet({ open, onClose, title, subtitle, children, footer, header }: Props) {
+  const sheetRef = useRef<HTMLDivElement>(null);
+  // What had focus before the sheet took it: the button that opened it. Radix would return focus to its own
+  // DialogTrigger, which these sheets do not use, so it would land on the page instead.
+  const returnFocusTo = useRef<HTMLElement | null>(null);
   return (
     <Drawer open={open} onOpenChange={(next) => !next && onClose()}>
       <DrawerContent
+        ref={sheetRef}
+        aria-modal="true"
+        onOpenAutoFocus={(e) => {
+          e.preventDefault();
+          returnFocusTo.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+          sheetRef.current?.focus();
+        }}
+        onCloseAutoFocus={(e) => {
+          e.preventDefault();
+          if (returnFocusTo.current?.isConnected) returnFocusTo.current.focus();
+          returnFocusTo.current = null;
+        }}
         className="max-h-[92%] rounded-t-[28px] border-0 bg-shop-cream text-shop-ink shadow-[0_-16px_40px_-12px_rgba(51,38,28,0.4)]"
         handleClassName="mx-auto mb-3.5 mt-2.5 h-1 w-10 shrink-0 rounded-[2px] bg-[#D5CCC1]"
       >

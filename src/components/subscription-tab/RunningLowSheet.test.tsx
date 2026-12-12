@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -107,6 +107,27 @@ beforeEach(() => {
 });
 
 describe("Running low? (AC 27)", () => {
+  it("opens as a modal dialog and takes the keyboard focus; Escape closes it and focus goes back to Running low? (D10)", async () => {
+    show();
+    const card = await screen.findByRole("region", { name: "Next basket" });
+    const trigger = within(card).getByRole("button", { name: /Running low/ });
+    trigger.focus();
+    fireEvent.click(trigger);
+    const sheet = await screen.findByRole("dialog", { name: "Running low?" });
+
+    expect(sheet).toHaveAttribute("aria-modal", "true");
+    await waitFor(() => expect(sheet).toContainElement(document.activeElement as HTMLElement));
+
+    fireEvent.keyDown(sheet, { key: "Escape" });
+    await waitFor(() => expect(sheet).toHaveAttribute("data-state", "closed"));
+    // The slide away ends (jsdom runs no CSS animations), and the sheet leaves the page.
+    const animationName = getComputedStyle(sheet).animationName;
+    act(() => {
+      sheet.dispatchEvent(Object.assign(new Event("animationend"), { animationName }));
+    });
+    await waitFor(() => expect(document.activeElement).toBe(trigger));
+  });
+
   it("nothing is pre-selected: every item is offered, nothing is asked yet, and Pay waits for a choice", async () => {
     show();
     const sheet = await openSheet();
