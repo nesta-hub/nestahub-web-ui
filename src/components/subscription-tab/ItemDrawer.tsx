@@ -6,7 +6,9 @@ import { api } from "@/lib/api";
 import { apiProductToCatalogue } from "@/lib/catalogueAdapter";
 import { brandedName, formatDay, type RenewalFrequency, type SubscribedItem } from "@/lib/subscriptionBoxes";
 import { sameFrequency, shortFrequency } from "@/lib/renewalFrequency";
+import { isPlanItem } from "@/lib/plans";
 import { BigButton, BottomSheet, MenuRow, TextButton } from "./BottomSheet";
+import { PlanItemSheet, type PlanItemActions } from "./PlanItemSheet";
 import { RenewalFrequencyPicker } from "./RenewalFrequencyPicker";
 import { VariantPicker } from "./VariantPicker";
 import { choosableView, pickText, selectionOf, variantFor } from "./variantChoices";
@@ -28,6 +30,11 @@ interface Props {
   onPause: () => Promise<boolean>;
   onResume: () => Promise<boolean>;
   onStop: () => Promise<boolean>;
+  /**
+   * Plans on (NH-55 P3): a plan item's sheet instead (basket, usage, size, pause and stop with a reason). Legacy
+   * items keep these options.
+   */
+  plan?: PlanItemActions;
 }
 
 function Stepper({ value, onChange }: { value: number; onChange: (n: number) => void }) {
@@ -54,8 +61,14 @@ function MenuIcon({ children }: { children: ReactNode }) {
   );
 }
 
-/** One subscribed item: what she can change about it, and a way to pause or stop it. */
-export function ItemDrawer({ item, open, busy, onClose, onQuantity, onVariant, onFrequency, onPreviewFrequency, onPause, onResume, onStop }: Props) {
+/** One subscribed item: what she can change about it, and a way to pause or stop it. A plan item gets its plan's sheet. */
+export function ItemDrawer(props: Props) {
+  const { item, plan } = props;
+  if (item && plan && isPlanItem(item)) return <PlanItemSheet {...plan} item={item} open={props.open} busy={props.busy} onClose={props.onClose} onResume={props.onResume} />;
+  return <LegacyItemDrawer {...props} />;
+}
+
+function LegacyItemDrawer({ item, open, busy, onClose, onQuantity, onVariant, onFrequency, onPreviewFrequency, onPause, onResume, onStop }: Props) {
   const [view, setView] = useState<View>("menu");
   const [quantity, setQuantity] = useState(1);
   const [frequency, setFrequency] = useState<RenewalFrequency>({ kind: "weeks", every: 4 });

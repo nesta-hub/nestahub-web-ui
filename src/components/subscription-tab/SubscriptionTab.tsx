@@ -371,6 +371,17 @@ export function SubscriptionTab({
         onPause={() => run(() => subscriptionBoxesApi.pause(accessToken, item!.id))}
         onResume={() => run(() => subscriptionBoxesApi.resume(accessToken, item!.id))}
         onStop={() => run(() => subscriptionBoxesApi.stop(accessToken, item!.id))}
+        plan={
+          plan && planCard && item && isPlanItem(item)
+            ? {
+                plan,
+                items: planItems,
+                onUsage: (input) => run(() => plansApi.setUsage(accessToken, item.id, input)),
+                onPause: (reason) => run(() => subscriptionBoxesApi.pause(accessToken, item.id, reason)),
+                onStop: (reason) => run(() => subscriptionBoxesApi.stop(accessToken, item.id, reason)),
+              }
+            : undefined
+        }
       />
 
       {plan && canSwitch && (

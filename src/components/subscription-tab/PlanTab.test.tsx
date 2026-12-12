@@ -294,3 +294,104 @@ describe("the next delivery, when it runs out (AC 17, 19, 25a; design runout, sp
     await waitFor(() => expect(api.pay).toHaveBeenCalledWith("tok", "bw", 1_390_000));
   });
 });
+
+describe("an item's sheet (AC 35, 37; design item, usage, stop)", () => {
+  const openItem = async (name = "Manage Kisskids Diapers") => {
+    fireEvent.click(await screen.findByRole("button", { name }));
+    return screen.findByRole("dialog");
+  };
+
+  it("Basket, Usage with its source, Size with its check, Pause, and Stop this item", async () => {
+    show(tab(activeMonthly()));
+    const sheet = within(await openItem());
+    expect(sheet.getByText("Size 3", { selector: "span.text-shop-muted" })).toBeInTheDocument();
+    const rows = sheet.getAllByText(/^(Basket|Usage|Size|Pause)$/).map((el) => el.closest("div, button")?.textContent);
+    expect(rows).toEqual([
+      "BasketCovers you to Fri 29 Jan3 × Large pack · ₦52,800",
+      "UsageCounted Mon 7 DecAbout 8 a day",
+      "SizeWe'll check the fit every 8 weeksSize 3",
+      "PauseNo reminders until you turn it back on",
+    ]);
+    expect(sheet.getByRole("button", { name: "Stop this item" })).toBeInTheDocument();
+    // Legacy options are not offered on a plan item (no frequency: AC 9).
+    expect(sheet.queryByText("Change renewal frequency")).toBeNull();
+  });
+
+  it("typed usage: her count, a number in range, saved for the item (not capped)", async () => {
+    show(tab(activeMonthly()));
+    const sheet = within(await openItem());
+    fireEvent.click(sheet.getByRole("button", { name: /Usage/ }));
+    expect(sheet.getByText("How many a day?")).toBeInTheDocument();
+    expect(sheet.getByText("About 8 a day · Counted")).toBeInTheDocument();
+    expect(sheet.getByText("Your count: 7 on Sun 6 Dec, 9 on Mon 7 Dec.")).toBeInTheDocument();
+    const input = sheet.getByLabelText("Type a new number (1–20)");
+    expect(input).toHaveValue("8");
+    // Unchanged: nothing to save.
+    expect(sheet.getByRole("button", { name: "Save · about 8 a day" })).toBeDisabled();
+
+    fireEvent.change(input, { target: { value: "25" } });
+    expect(sheet.getByRole("alert")).toHaveTextContent("1 to 20, please.");
+    expect(sheet.getByRole("button", { name: "Save" })).toBeDisabled();
+
+    // Twice what it was: a typed number is hers, so it is sent as is (D4).
+    fireEvent.change(input, { target: { value: "16" } });
+    fireEvent.click(sheet.getByRole("button", { name: "Save · about 16 a day" }));
+    await waitFor(() => expect(plans.setUsage).toHaveBeenCalledWith("tok", "s1", { figures: [{ figure: "changes_per_day", value: 16 }] }));
+  });
+
+  it("wipes: wipes per change", async () => {
+    show(tab(activeMonthly()));
+    const sheet = within(await openItem("Manage Kisskids Baby Wipes"));
+    fireEvent.click(sheet.getByRole("button", { name: /Usage/ }));
+    expect(sheet.getByText("How many wipes per change?")).toBeInTheDocument();
+    const input = sheet.getByLabelText("Type a new number (1–10)");
+    expect(input).toHaveValue("2");
+    fireEvent.change(input, { target: { value: "3" } });
+    fireEvent.click(sheet.getByRole("button", { name: "Save · 3 per change" }));
+    await waitFor(() => expect(plans.setUsage).toHaveBeenCalledWith("tok", "s2", { figures: [{ figure: "wipes_per_change", value: 3 }] }));
+  });
+
+  it("stop with a one-tap reason: says what stays on, then stops with the reason", async () => {
+    show(tab(activeMonthly()));
+    const sheet = within(await openItem());
+    fireEvent.click(sheet.getByRole("button", { name: "Stop this item" }));
+    expect(sheet.getByText("Stop your diapers plan?")).toBeInTheDocument();
+    expect(sheet.getByText("No more reminders for this item. Your wipes stay on.")).toBeInTheDocument();
+    expect(sheet.getAllByRole("radio").map((r) => r.textContent)).toEqual(["I have enough for now", "My baby moved on from these", "I buy them elsewhere", "Too many messages", "Something else"]);
+    fireEvent.click(sheet.getByRole("radio", { name: "I buy them elsewhere" }));
+    fireEvent.click(sheet.getByRole("button", { name: "Stop diapers" }));
+    await waitFor(() => expect(api.stop).toHaveBeenCalledWith("tok", "s1", "buy_elsewhere"));
+  });
+
+  it("the reason is optional; Keep it goes back", async () => {
+    show(tab(activeMonthly()));
+    const sheet = within(await openItem());
+    fireEvent.click(sheet.getByRole("button", { name: "Stop this item" }));
+    fireEvent.click(sheet.getByRole("button", { name: "Keep it" }));
+    expect(sheet.getByRole("button", { name: /Usage/ })).toBeInTheDocument();
+    fireEvent.click(sheet.getByRole("button", { name: "Stop this item" }));
+    fireEvent.click(sheet.getByRole("button", { name: "Stop diapers" }));
+    await waitFor(() => expect(api.stop).toHaveBeenCalledWith("tok", "s1", undefined));
+  });
+
+  it("pause with a reason", async () => {
+    show(tab(activeMonthly()));
+    const sheet = within(await openItem());
+    fireEvent.click(sheet.getByRole("button", { name: /^Pause/ }));
+    expect(sheet.getByText("Pause your diapers?")).toBeInTheDocument();
+    fireEvent.click(sheet.getByRole("radio", { name: "Too many messages" }));
+    fireEvent.click(sheet.getByRole("button", { name: "Pause diapers" }));
+    await waitFor(() => expect(api.pause).toHaveBeenCalledWith("tok", "s1", "too_many_messages"));
+  });
+
+  it("stopping her last item stops the plan: the tab reads itself again and shows Never run out (stopped)", async () => {
+    show(tab(activeMonthly(), { items: [tabItem()] }));
+    const sheet = within(await openItem());
+    fireEvent.click(sheet.getByRole("button", { name: "Stop this item" }));
+    expect(sheet.getByText("No more reminders for this item. This stops your plan.")).toBeInTheDocument();
+    api.mine.mockResolvedValue({ boxes: [], items: [], defaultDelivery: null, plan: activeMonthly({ state: "stopped", screen: "empty", next: null, empty: { fromLastOrder: [], orderNumber: null } }) });
+    fireEvent.click(sheet.getByRole("button", { name: "Stop diapers" }));
+    expect(await screen.findByRole("heading", { name: "Never run out" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Choose products" })).toBeInTheDocument();
+  });
+});
