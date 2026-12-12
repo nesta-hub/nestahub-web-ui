@@ -467,3 +467,122 @@ describe("plan states (spec §5.2 Tab states; contract §6.1)", () => {
     expect(screen.queryByRole("button", { name: "Change" })).toBeNull();
   });
 });
+
+describe("Change basket from the tab (AC 21, 22d; design basket, basket-short)", () => {
+  const openBasket = async () => {
+    fireEvent.click(await screen.findByRole("button", { name: "Manage Kisskids Diapers" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Basket/ }));
+    return screen.findByRole("dialog", { name: "Your basket for 26 Dec" });
+  };
+
+  it("cutting a pack: lasts-till and days short at once (the page's maths), then the server's word; Save with a top-up reminder", async () => {
+    plans.previewBasket.mockImplementation(async (_t, id, input) => ({
+      ...tabPlanItem().basket!,
+      subscriptionId: id,
+      lines: input.lines.map((l: { variantId: string; quantity: number }) => packLine(l.variantId === LARGE.variantId ? LARGE : SMALL, l.quantity)),
+      overridden: true,
+      coversTo: "2027-01-18",
+      shortDays: 8,
+    }));
+    show(tab(activeMonthly()));
+    const sheet = within(await openBasket());
+    expect(sheet.getByText("Lasts till Fri 29 Jan")).toBeInTheDocument();
+    expect(sheet.getByText("Lasts till Mon 1 Feb")).toBeInTheDocument();
+    expect(sheet.queryByRole("button", { name: "Remind me for a top-up" })).toBeNull();
+
+    fireEvent.click(sheet.getByRole("button", { name: "One less Large pack (84)" }));
+    // 2 large (168) + 24 left on the 26th at 8 a day: 24 days, to Tue 19 Jan, 7 days short of 26 Jan.
+    expect(sheet.getByText("Runs out Tue 19 Jan · 7 days short of 26 Jan")).toBeInTheDocument();
+    // A moment later the server answers for that basket, and its answer is the one shown.
+    await waitFor(() => expect(plans.previewBasket).toHaveBeenCalledWith("tok", "s1", { lines: [{ variantId: LARGE.variantId, quantity: 2 }, { variantId: SMALL.variantId, quantity: 0 }] }));
+    expect(await sheet.findByText("Runs out Mon 18 Jan · 8 days short of 26 Jan")).toBeInTheDocument();
+    // The wipes were not changed: not asked about.
+    expect(plans.previewBasket).not.toHaveBeenCalledWith("tok", "s2", expect.anything());
+
+    fireEvent.click(sheet.getByRole("button", { name: "Remind me for a top-up" }));
+    fireEvent.click(sheet.getByRole("button", { name: "Save · ₦52,400" }));
+    await waitFor(() =>
+      expect(plans.setBasket).toHaveBeenCalledWith("tok", "s1", { lines: [{ variantId: LARGE.variantId, quantity: 2 }, { variantId: SMALL.variantId, quantity: 0 }], remindTopUp: true }),
+    );
+    expect(plans.setBasket).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(closed("Your basket for 26 Dec")).toBe(true));
+  });
+
+  it("Back to our suggestion on a basket she had cut: the item goes back to the suggestion (lines null)", async () => {
+    const cut = tabPlanItem({ basket: { ...tabPlanItem().basket!, lines: [packLine(LARGE, 2), packLine(SMALL, 0)], overridden: true, coversTo: "2027-01-19", shortDays: 7 } });
+    show(tab(activeMonthly(), { items: [tabItem({ plan: cut }), tabWipesItem()] }));
+    const sheet = within(await openBasket());
+    fireEvent.click(sheet.getByRole("button", { name: "Back to our suggestion" }));
+    fireEvent.click(sheet.getByRole("button", { name: "Save · ₦70,000" }));
+    await waitFor(() => expect(plans.setBasket).toHaveBeenCalledWith("tok", "s1", { lines: null }));
+    expect(plans.setBasket).toHaveBeenCalledTimes(1);
+  });
+
+  it("nothing changed: Save just closes", async () => {
+    show(tab(activeMonthly()));
+    const sheet = within(await openBasket());
+    fireEvent.click(sheet.getByRole("button", { name: "Save · ₦70,000" }));
+    await waitFor(() => expect(closed("Your basket for 26 Dec")).toBe(true));
+    expect(plans.setBasket).not.toHaveBeenCalled();
+  });
+
+  it("a basket whose order she started paying can't change: says so", async () => {
+    const { PlanApiError } = await import("@/lib/plans");
+    plans.previewBasket.mockResolvedValue(tabPlanItem().basket!);
+    plans.setBasket.mockRejectedValue(new PlanApiError("payment started", 409, "BOX_PAYMENT_STARTED"));
+    show(tab(activeMonthly()));
+    const sheet = within(await openBasket());
+    fireEvent.click(sheet.getByRole("button", { name: "One more Small pack (40)" }));
+    fireEvent.click(sheet.getByRole("button", { name: "Save · ₦78,800" }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("This order can no longer be changed."));
+  });
+
+  it("no Basket to change when the plan has no basket (When it runs out)", async () => {
+    show(tab(activeMonthly({ buyerType: "runout", monthlyDay: null, next: { kind: "deliveries", split: false, deliveries: [delivery()] } }), {
+      items: [tabItem({ plan: tabPlanItem({ basket: null, next: { ...tabPlanItem().next!, date: "2026-12-21", reminderDate: "2026-12-18" } }) }), tabWipesItem()],
+    }));
+    fireEvent.click(await screen.findByRole("button", { name: "Manage Kisskids Diapers" }));
+    const sheet = within(await screen.findByRole("dialog"));
+    expect(sheet.queryByRole("button", { name: /^Basket/ })).toBeNull();
+    expect(sheet.getByText("Next delivery").parentElement?.parentElement).toHaveTextContent("Delivery Mon 21 Dec · runs out Thu 24 Dec · reminder Fri 18 Dec");
+  });
+});
+
+describe("the top-up on the tab (AC 22a, 22b)", () => {
+  const proposed = () => {
+    const plan = activeMonthly();
+    if (plan.next?.kind === "basket" && plan.next.topUp) plan.next.topUp.status = "proposed";
+    return plan;
+  };
+
+  it("proposed after her count: when she runs out, the packs and price, Add top-up saves it", async () => {
+    plans.topUp.mockResolvedValue({ decision: "add", boxId: "bt", deliveryDate: "2026-12-21", payLinkNow: false });
+    show(tab(proposed()));
+    const card = await screen.findByRole("region", { name: "Top-up" });
+    expect(card).toHaveTextContent("Your diapers run out Thu 24 Dec, 2 days before the 26th.");
+    expect(within(card).getByText("Top-up: 1 × Small pack")).toBeInTheDocument();
+    expect(within(card).getByText("₦8,800")).toBeInTheDocument();
+    // Not yet on the basket card: it isn't added.
+    expect(within(screen.getByRole("region", { name: "Next basket" })).queryByText(/Top-up Mon 21 Dec/)).toBeNull();
+    fireEvent.click(within(card).getByRole("button", { name: "Add top-up" }));
+    await waitFor(() => expect(plans.topUp).toHaveBeenCalledWith("tok", "add"));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Top-up added."));
+  });
+
+  it("I'll manage declines it and changes nothing else", async () => {
+    plans.topUp.mockResolvedValue({ decision: "declined", boxId: null, deliveryDate: null, payLinkNow: false });
+    show(tab(proposed()));
+    fireEvent.click(within(await screen.findByRole("region", { name: "Top-up" })).getByRole("button", { name: "I'll manage" }));
+    await waitFor(() => expect(plans.topUp).toHaveBeenCalledWith("tok", "declined"));
+    expect(plans.setBasket).not.toHaveBeenCalled();
+    expect(plans.change).not.toHaveBeenCalled();
+  });
+
+  it("hidden while the dates are estimates", async () => {
+    const plan = proposed();
+    if (plan.next?.kind === "basket") plan.next.estimate = true;
+    show(tab({ ...plan, state: "tracking", screen: "tracking", tracking: { eveningNumber: 1, nextEvening: TODAY, hour: 19, channel: "whatsapp", figures: [] } }));
+    expect(await screen.findByRole("region", { name: "Next basket" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Top-up" })).toBeNull();
+  });
+});

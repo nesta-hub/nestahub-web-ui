@@ -18,7 +18,9 @@ import { NextOrderCard, PlanNextCard, SkippedCard, SkippedOrderCard } from "./Ne
 import { OrderCarousel } from "./OrderCarousel";
 import { PlanHeaderLine, PlanStateCard, SubscribeToMoreLink, TrackingBanner } from "./PlanStateCard";
 import { EYEBROW_DARK } from "@/components/plans/kit";
-import { isPlanItem, plansApi, type PlanItem, type PlanTabView } from "@/lib/plans";
+import { ChangeBasketSheet } from "@/components/plan-setup/ChangeBasketSheet";
+import { TopUpCard } from "@/components/plan-setup/PlanConfirmStep";
+import { isPlanItem, plansApi, type BasketView, type PackLineInput, type PlanItem, type PlanTabView } from "@/lib/plans";
 import { cn } from "@/lib/utils";
 import { SubscribedItemCard } from "./SubscribedItemCard";
 import { PlanSwitchSheet } from "./PlanSwitchSheet";
@@ -91,6 +93,7 @@ export function SubscriptionTab({
   const [itemId, setItemId] = useState<string | null>(null);
   const [resumeOpen, setResumeOpen] = useState(false);
   const [switchOpen, setSwitchOpen] = useState(false);
+  const [basketOpen, setBasketOpen] = useState(false);
   const [linkHandled, setLinkHandled] = useState(false);
 
   const boxes = useMemo(() => (data?.boxes ?? []).filter((b) => LIVE.has(b.status) || b.status === "skipped"), [data]);
@@ -218,6 +221,15 @@ export function SubscriptionTab({
   const legacyItems = itemsSoonestFirst.filter((i) => !isPlanItem(i));
   // Buyer type and day switch for the whole plan (AC 37), only while it is active or counting (the api's rule).
   const canSwitch = !!plan && (plan.screen === "active" || plan.screen === "tracking");
+  // Her next monthly basket as the Change sheet edits it (AC 21, 22d): each item's basket, keyed by its plan item.
+  const next = plan?.next;
+  const basketItems = planItems.flatMap((i) => (i.plan.basket ? [{ ...i.plan.basket, subscriptionId: i.plan.basket.subscriptionId ?? i.id }] : []));
+  const basketView: BasketView | null =
+    canSwitch && next?.kind === "basket" && basketItems.length > 0
+      ? { date: next.date, reminderDate: next.reminderDate, payBy: next.payBy, items: basketItems, totalKobo: next.totalKobo, coversTo: next.coversTo, boxId: next.boxId }
+      : null;
+  // A top-up proposed after her count waits for her answer here (AC 22a, contract assumption 21); none while an estimate.
+  const proposedTopUp = canSwitch && next?.kind === "basket" && !next.estimate && next.topUp?.status === "proposed" ? next.topUp : null;
   const planCard = !plan
     ? null
     : plan.screen === "empty" && empty
@@ -243,6 +255,35 @@ export function SubscriptionTab({
       confirmPollStopped={tab.confirmPollStopped}
     />
   );
+
+  /** "Add top-up" or "I'll manage" (AC 22a, 22b): one answer for the whole proposal. */
+  const decideTopUp = async (decision: "add" | "declined") => {
+    if (await run(() => plansApi.topUp(accessToken, decision))) toast.success(decision === "add" ? "Top-up added." : "No top-up. Nothing else changes.");
+  };
+
+  /**
+   * Save the Change sheet (AC 21, 22d): each item whose packs or top-up reminder changed, one PUT each; an item put
+   * back to our suggestion goes back to it (`lines: null`). Then the tab reads itself again.
+   */
+  const saveBasket = async (overrides: Record<string, PackLineInput[]>, remind: boolean, short: string[]) => {
+    if (!basketView) return;
+    const sameLines = (a: readonly PackLineInput[], b: readonly PackLineInput[]) => {
+      const qty = (lines: readonly PackLineInput[], id: string) => lines.find((l) => l.variantId === id)?.quantity ?? 0;
+      return [...a, ...b].every((l) => qty(a, l.variantId) === qty(b, l.variantId));
+    };
+    const saves = basketView.items.flatMap((b) => {
+      const lines = overrides[b.variantId];
+      const remindTopUp = remind && short.includes(b.variantId);
+      if (lines) return sameLines(lines, b.lines) && remindTopUp === !!b.topupReminderDate ? [] : [{ id: b.subscriptionId as string, input: { lines, remindTopUp } }];
+      return b.overridden ? [{ id: b.subscriptionId as string, input: { lines: null } }] : [];
+    });
+    const saved =
+      saves.length === 0 ||
+      (await run(async () => {
+        for (const save of saves) await plansApi.setBasket(accessToken, save.id, save.input);
+      }));
+    if (saved) setBasketOpen(false);
+  };
 
   /** Start shopping for this order: what she picks in the shop goes to it, not to her cart. */
   const addExtras = (box: Box) => {
@@ -301,6 +342,19 @@ export function SubscriptionTab({
               onRemindTopUp={(i) => void run(() => plansApi.setBasket(accessToken, i.id, { lines: (i.plan.basket?.lines ?? []).map(({ variantId, quantity }) => ({ variantId, quantity })), remindTopUp: true }))}
               confirmPollStopped={tab.confirmPollStopped}
             />
+            {proposedTopUp && (
+              <div className="mt-4">
+                <TopUpCard
+                  topUp={proposedTopUp}
+                  items={planItems.map((i) => ({ variantId: i.variantId, imageUrl: i.imageUrl, kind: i.plan.kind }))}
+                  choice={null}
+                  onChoice={(decision) => decision && void decideTopUp(decision)}
+                  monthlyDay={plan.monthlyDay}
+                  fromOrder={false}
+                  busy={busy}
+                />
+              </div>
+            )}
             <PlanItems items={planItems} legacy={legacyItems} plan={plan} onOpen={setItemId} />
           </>
         ) : empty ? (
@@ -383,6 +437,13 @@ export function SubscriptionTab({
             ? {
                 plan,
                 items: planItems,
+                onBasket:
+                  basketView && item.plan.basket
+                    ? () => {
+                        setItemId(null);
+                        setBasketOpen(true);
+                      }
+                    : undefined,
                 onUsage: (input) => run(() => plansApi.setUsage(accessToken, item.id, input)),
                 onPause: (reason) => run(() => subscriptionBoxesApi.pause(accessToken, item.id, reason)),
                 onStop: (reason) => run(() => subscriptionBoxesApi.stop(accessToken, item.id, reason)),
@@ -390,6 +451,19 @@ export function SubscriptionTab({
             : undefined
         }
       />
+
+      {basketView && (
+        <ChangeBasketSheet
+          open={basketOpen}
+          onClose={() => setBasketOpen(false)}
+          basket={basketView}
+          products={Object.fromEntries(planItems.flatMap((i) => (i.plan.basket ? [[i.plan.basket.variantId, i.plan]] : [])))}
+          remind={basketView.items.some((b) => !!b.topupReminderDate)}
+          preview={(b, lines) => plansApi.previewBasket(accessToken, b.subscriptionId as string, { lines })}
+          onSave={(overrides, remind, short) => void saveBasket(overrides, remind, short)}
+          busy={busy}
+        />
+      )}
 
       {plan && canSwitch && (
         <PlanSwitchSheet
