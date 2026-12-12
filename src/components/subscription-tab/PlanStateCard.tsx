@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { Plus, RefreshCw, Timer } from "lucide-react";
+import { AlertCircle, Plus, RefreshCw, Timer } from "lucide-react";
 import { CARD, CHIP, EYEBROW_DARK, EstimatePill, PlanThumb, SAGE } from "@/components/plans/kit";
 import { plusDays } from "@/lib/planMaths";
 import { hourText, kindName, kindTitle, monthlyDayText, packsText, type PlanItem, type PlanTabView } from "@/lib/plans";
@@ -16,19 +16,20 @@ import { FOCUS_RING } from "./a11y";
 
 /**
  * How she buys, once for the whole plan (v3.5, AC 37): a line under the page title, "Once a month · 26th · Change".
- * A fixed schedule has no Change. For now Change points at the plan card; the switch sheet comes with the next phase.
+ * Change opens the "How you buy" sheet; it is offered only where the plan can switch (active or counting), so a
+ * fixed schedule has none.
  */
-export function PlanHeaderLine({ plan }: { plan: PlanTabView }) {
+export function PlanHeaderLine({ plan, onChange }: { plan: PlanTabView; onChange?: () => void }) {
   const fixed = plan.screen === "fixed";
   const text = fixed ? "Fixed schedule" : plan.buyerType === "monthly" ? `Once a month${plan.monthlyDay ? ` · ${monthlyDayText(plan.monthlyDay)}` : ""}` : "When it runs out";
   return (
     <p className="mt-1 flex items-center gap-2 text-[14px] text-shop-muted">
       <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
       <span>{text}</span>
-      {!fixed && (
-        <a href="#plan" className={cn("rounded-full px-1 font-semibold text-shop-brown underline underline-offset-2", FOCUS_RING)}>
+      {!fixed && onChange && (
+        <button type="button" onClick={onChange} className={cn("rounded-full px-1 font-semibold text-shop-brown underline underline-offset-2", FOCUS_RING)}>
           Change
-        </a>
+        </button>
       )}
     </p>
   );
@@ -226,8 +227,36 @@ function UnfinishedPlan() {
   );
 }
 
+/** Reading her plan (design `loading`). */
+function LoadingPlan() {
+  return (
+    <div className="animate-pulse space-y-4" role="status" aria-label="Loading your plan">
+      <div className="h-[260px] rounded-[28px] bg-[#E7E2DB]" />
+      <div className="h-32 rounded-3xl bg-[#E7E2DB]" />
+      <div className="h-32 rounded-3xl bg-[#E7E2DB]" />
+    </div>
+  );
+}
+
+/** Her plan could not be read (design `error`): say so, and try again. */
+function PlanError({ onRetry }: { onRetry?: () => void }) {
+  return (
+    <div className="rounded-[24px] bg-white p-6 text-center shadow-sm" role="alert">
+      <AlertCircle className="mx-auto h-6 w-6 text-[#9A4A3A]" aria-hidden="true" />
+      <p className="mt-2 text-[15px] font-bold text-shop-ink">We could not load your plan.</p>
+      <button type="button" onClick={onRetry} className={cn("mt-4 h-11 rounded-full bg-shop-cta px-6 text-[14px] font-bold text-shop-cream hover:bg-shop-cta-hover", FOCUS_RING)}>
+        Try again
+      </button>
+    </div>
+  );
+}
+
+type Variant = "empty" | "unfinished" | "tracking" | "loading" | "error";
+
 /** The plan's card at the top of the tab, by state. */
-export function PlanStateCard({ variant, plan, items = [] }: { variant: "empty" | "unfinished" | "tracking"; plan: PlanTabView; items?: PlanItem[] }) {
+export function PlanStateCard({ variant, plan, items = [], onRetry }: { variant: Variant; plan?: PlanTabView; items?: PlanItem[]; onRetry?: () => void }) {
+  if (variant === "loading") return <LoadingPlan />;
+  if (variant === "error" || !plan) return <PlanError onRetry={onRetry} />;
   if (variant === "empty") return <EmptyPlan plan={plan} />;
   if (variant === "unfinished") return <UnfinishedPlan />;
   return <TrackingCard plan={plan} items={items} />;

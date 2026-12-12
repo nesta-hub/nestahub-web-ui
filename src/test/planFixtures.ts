@@ -15,12 +15,14 @@ import type {
   PlanOffer,
   PlanPlanView,
   PlanSetupResult,
+  PlanItemView,
   PlanSetupView,
   PlanTabView,
   PreviewItem,
   SetupItem,
   TypicalFigure,
 } from "@/lib/plans";
+import type { SubscribedItem } from "@/lib/subscriptionBoxes";
 
 export const TODAY = "2026-12-06";
 
@@ -204,3 +206,132 @@ export const countView = (over: Partial<CountView> = {}): CountView => ({
   result: null,
   ...over,
 });
+
+// ---- the tab (contract §6): Adaeze's active plan, once a month on the 26th ----
+
+/** One plan item's block on the tab: her diapers, counted at 8 a day, in the basket of 3 large (spec v3.4). */
+export const tabPlanItem = (over: Partial<PlanItemView> = {}): PlanItemView => ({
+  ...DIAPERS_INFO,
+  usageMode: "usage",
+  dailyUse: 8,
+  usageSource: "counted",
+  usageSourceAt: "2026-12-07T19:05:00.000Z",
+  usageConfirmed: false,
+  estimate: false,
+  figures: [
+    {
+      figure: "changes_per_day",
+      variantId: null,
+      subscriptionId: null,
+      mode: "track",
+      value: 8,
+      source: "tracked",
+      status: "complete",
+      day1: { value: 7, at: "2026-12-06T19:05:00.000Z", day: "2026-12-06" },
+      day2: { value: 9, at: "2026-12-07T19:05:00.000Z", day: "2026-12-07" },
+      rule: "mean",
+    },
+  ],
+  stock: { anchorDate: "2026-12-03", anchorUnits: 168 },
+  runOutDate: "2026-12-24",
+  next: { date: "2026-12-26", boxId: null, purpose: "cycle", lines: [packLine(LARGE, 3), packLine(SMALL, 0)], totalKobo: 5_280_000, reminderDate: "2026-12-23" },
+  basket: basketItem([LARGE, SMALL], [packLine(LARGE, 3), packLine(SMALL, 0)], { subscriptionId: "s1" }),
+  enoughUntil: null,
+  topUp: null,
+  packs: [LARGE, SMALL],
+  sizeSwitch: null,
+  lastCorrection: null,
+  maths: { dailyUse: 8, stockAnchorDate: "2026-12-03", stockAnchorUnits: 168, bufferDays: 3 },
+  ...over,
+});
+
+/** Her wipes on the same plan: 18.4 a day (8 changes × 2.3), 2 multipacks + 2 single packs that last till Mon 1 Feb. */
+export const tabWipesPlanItem = (over: Partial<PlanItemView> = {}): PlanItemView =>
+  tabPlanItem({
+    ...WIPES_INFO,
+    dailyUse: 18.4,
+    usageSource: "answered",
+    usageSourceAt: "2026-12-06T10:00:00.000Z",
+    figures: [{ figure: "wipes_per_change", variantId: MULTI.variantId, subscriptionId: "s2", mode: "answer", value: 2, source: "answered", status: "complete", day1: null, day2: null, rule: null }],
+    stock: { anchorDate: "2026-12-03", anchorUnits: 480 },
+    runOutDate: "2026-12-29",
+    next: { date: "2026-12-26", boxId: null, purpose: "cycle", lines: [packLine(MULTI, 2), packLine(SINGLE, 2)], totalKobo: 1_720_000, reminderDate: "2026-12-23" },
+    basket: basketItem([MULTI, SINGLE], [packLine(MULTI, 2), packLine(SINGLE, 2)], {
+      subscriptionId: "s2",
+      coversTo: "2027-02-01",
+      maths: { dailyUse: 18.4, deliveryDate: "2026-12-26", leftoverAtDelivery: 57, nextMonthlyDate: "2027-01-26", packs: [MULTI, SINGLE] },
+    }),
+    packs: [MULTI, SINGLE],
+    maths: { dailyUse: 18.4, stockAnchorDate: "2026-12-03", stockAnchorUnits: 480, bufferDays: 3 },
+    ...over,
+  });
+
+/** A tab item (`ItemView`) carrying a plan block. */
+export const tabItem = (over: Partial<SubscribedItem> = {}): SubscribedItem => ({
+  id: "s1",
+  status: "active",
+  variantId: LARGE.variantId,
+  productId: "p-d",
+  productName: "Diapers",
+  brand: "Kisskids",
+  slug: null,
+  variantLabel: "Size 3",
+  imageUrl: null,
+  quantity: 2,
+  unitPriceKobo: 1_760_000,
+  regularPriceKobo: 1_850_000,
+  subscriptionPriceKobo: 1_760_000,
+  recommendedFrequencyWeeks: null,
+  frequency: { kind: "weeks", every: 4 },
+  frequencyLabel: "Every 4 weeks",
+  nextDue: "2026-12-26",
+  boxId: null,
+  problem: null,
+  enrolSource: "plan",
+  plan: tabPlanItem(),
+  ...over,
+});
+
+export const tabWipesItem = (over: Partial<SubscribedItem> = {}): SubscribedItem =>
+  tabItem({ id: "s2", variantId: MULTI.variantId, productId: "p-w", productName: "Baby Wipes", variantLabel: "Fragrance free", plan: tabWipesPlanItem(), ...over });
+
+/** Her active monthly plan: basket Sat 26 Dec covering her to Fri 29 Jan, reminder Wed 23 Dec, the top-up added. */
+export const activeMonthly = (over: Partial<PlanTabView> = {}): PlanTabView =>
+  tabPlan({
+    id: "plan-1",
+    state: "active",
+    screen: "active",
+    buyerType: "monthly",
+    monthlyDay: 26,
+    firstMonthlyDate: "2026-12-26",
+    nextMonthlyDate: "2027-01-26",
+    empty: null,
+    next: {
+      kind: "basket",
+      date: "2026-12-26",
+      boxId: null,
+      coversTo: "2027-01-29",
+      estimate: false,
+      reminderDate: "2026-12-23",
+      payBy: null,
+      items: [
+        { subscriptionId: "s1", lines: [packLine(LARGE, 3)], priceKobo: 5_280_000 },
+        { subscriptionId: "s2", lines: [packLine(MULTI, 2), packLine(SINGLE, 2)], priceKobo: 1_720_000 },
+      ],
+      extras: [],
+      totalKobo: 7_000_000,
+      deliveryFeeKobo: 150_000,
+      topUp: {
+        status: "added",
+        deliveryDate: "2026-12-21",
+        reminderDate: "2026-12-18",
+        payLinkNow: false,
+        lastsTo: "2026-12-26",
+        items: [{ variantId: LARGE.variantId, subscriptionId: "s1", runOutDate: "2026-12-24", lines: [packLine(SMALL, 1)] }],
+        totalKobo: 880_000,
+        boxId: null,
+      },
+      canAddExtras: false,
+    },
+    ...over,
+  });

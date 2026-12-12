@@ -7,7 +7,7 @@ import { SubscriptionsView } from "@/components/account/SubscriptionsView";
 import { DesktopSubscriptionsView } from "@/components/account/DesktopSubscriptionsView";
 import { SignedOutTab } from "@/components/subscription-tab/SignedOutTab";
 import { SubscriptionTab } from "@/components/subscription-tab/SubscriptionTab";
-import { useSubscribeStatus } from "@/hooks/useSubscribeEnabled";
+import { usePlansStatus, useSubscribeStatus } from "@/hooks/useSubscribeEnabled";
 import { useIsMobile } from "@/hooks/use-mobile";
 
 const Subscriptions = () => {
@@ -17,6 +17,7 @@ const Subscriptions = () => {
   const isMobile = useIsMobile();
   // Which experience she gets. While it is still being worked out, neither is shown.
   const status = useSubscribeStatus();
+  const plans = usePlansStatus();
   // The pay screen is a focused step on a phone: no bottom navigation under its Payment Made button.
   const [payScreen, setPayScreen] = useState(false);
 
@@ -47,7 +48,7 @@ const Subscriptions = () => {
     }
     return (
       <Layout showNav={!(isMobile && payScreen)}>
-        <SubscriptionTab onPayScreen={setPayScreen} />
+        <SubscriptionTab onPayScreen={setPayScreen} plans={plans === "on"} />
       </Layout>
     );
   }

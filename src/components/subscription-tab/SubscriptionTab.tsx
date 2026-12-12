@@ -17,7 +17,8 @@ import { MakeChangesDrawer } from "./MakeChangesDrawer";
 import { NextOrderCard, SkippedCard, SkippedOrderCard } from "./NextOrderCard";
 import { OrderCarousel } from "./OrderCarousel";
 import { PlanHeaderLine, PlanItemCard, PlanStateCard, SubscribeToMoreLink, TrackingBanner } from "./PlanStateCard";
-import { isPlanItem } from "@/lib/plans";
+import { isPlanItem, plansApi } from "@/lib/plans";
+import { PlanSwitchSheet } from "./PlanSwitchSheet";
 import { ResumeDrawer } from "./ResumeDrawer";
 
 /** Which link she came in by, when she came from a message. */
@@ -39,7 +40,17 @@ function Skeleton() {
  * Used for a signed-in customer and, with `linkAction`, for someone who opened a link in a
  * message (the same screen, with the right drawer already open).
  */
-export function SubscriptionTab({ linkAction, onPayScreen }: { linkAction?: LinkAction; /** The pay screen opened or closed: the page hides its bottom navigation meanwhile. */ onPayScreen?: (open: boolean) => void }) {
+export function SubscriptionTab({
+  linkAction,
+  onPayScreen,
+  plans: plansOn = false,
+}: {
+  linkAction?: LinkAction;
+  /** The pay screen opened or closed: the page hides its bottom navigation meanwhile. */
+  onPayScreen?: (open: boolean) => void;
+  /** Plans are on for her (`config.plans`): loading and a failed read look like the plan's (design NH-53). */
+  plans?: boolean;
+}) {
   const navigate = useNavigate();
   const pending = usePendingExtras();
   const { session, walletBalance, signOut } = useAuth();
@@ -56,6 +67,7 @@ export function SubscriptionTab({ linkAction, onPayScreen }: { linkAction?: Link
   const [changes, setChanges] = useState<{ boxId: string; startOn: "menu" | "location" } | null>(null);
   const [itemId, setItemId] = useState<string | null>(null);
   const [resumeOpen, setResumeOpen] = useState(false);
+  const [switchOpen, setSwitchOpen] = useState(false);
   const [linkHandled, setLinkHandled] = useState(false);
 
   const boxes = useMemo(() => (data?.boxes ?? []).filter((b) => LIVE.has(b.status) || b.status === "skipped"), [data]);
@@ -179,6 +191,8 @@ export function SubscriptionTab({ linkAction, onPayScreen }: { linkAction?: Link
   // Every other plan state keeps today's tab until the next phase. Legacy items still show as today's rows.
   const plan = data?.plan;
   const planItems = (data?.items ?? []).filter(isPlanItem);
+  // Buyer type and day switch for the whole plan (AC 37), only while it is active or counting (the api's rule).
+  const canSwitch = !!plan && (plan.screen === "active" || plan.screen === "tracking");
   const planCard = !plan ? null : plan.screen === "empty" && empty ? "empty" : plan.screen === "unfinished" ? "unfinished" : plan.screen === "tracking" ? "tracking" : null;
 
   const orderCard = (box: Box) => (
@@ -208,12 +222,14 @@ export function SubscriptionTab({ linkAction, onPayScreen }: { linkAction?: Link
       {/* A page title like Gifting and Contact have: no header bar, no menu button, no cart. */}
       <div className="px-5 pb-2 pt-6">
         <h1 className="font-display text-2xl font-bold leading-tight tracking-[-0.01em] text-foreground">{!isLoading && !error && empty && planCard !== "unfinished" ? "Subscriptions" : "Subscription"}</h1>
-        {!isLoading && !error && plan?.buyerType && plan.screen !== "empty" && plan.screen !== "unfinished" && <PlanHeaderLine plan={plan} />}
+        {!isLoading && !error && plan?.buyerType && plan.screen !== "empty" && plan.screen !== "unfinished" && <PlanHeaderLine plan={plan} onChange={canSwitch ? () => setSwitchOpen(true) : undefined} />}
       </div>
 
       <div className="px-5 pt-4">
         {isLoading ? (
-          <Skeleton />
+          plansOn ? <PlanStateCard variant="loading" /> : <Skeleton />
+        ) : error && plansOn ? (
+          <PlanStateCard variant="error" onRetry={() => void tab.refetch()} />
         ) : error ? (
           <div className="rounded-[24px] bg-white p-6 text-center shadow-sm">
             <p className="text-[15px] font-bold text-shop-ink">We could not load your subscription.</p>
@@ -320,6 +336,18 @@ export function SubscriptionTab({ linkAction, onPayScreen }: { linkAction?: Link
         onResume={() => run(() => subscriptionBoxesApi.resume(accessToken, item!.id))}
         onStop={() => run(() => subscriptionBoxesApi.stop(accessToken, item!.id))}
       />
+
+      {plan && canSwitch && (
+        <PlanSwitchSheet
+          open={switchOpen}
+          onClose={() => setSwitchOpen(false)}
+          plan={plan}
+          items={planItems}
+          busy={busy}
+          preview={(input) => plansApi.previewChange(accessToken, input)}
+          onSave={(input) => run(() => plansApi.change(accessToken, input))}
+        />
+      )}
 
       <ResumeDrawer
         items={paused}

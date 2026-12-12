@@ -68,7 +68,7 @@ export default function SubscriptionLink() {
       // The tab, read with the plan link (her plan and items). Turning back on itself comes with the resume sheet (P3).
       return (
         <Layout showNav={!(isMobile && payScreen)}>
-          <SubscriptionTab onPayScreen={setPayScreen} />
+          <SubscriptionTab onPayScreen={setPayScreen} plans />
         </Layout>
       );
     }
@@ -79,7 +79,7 @@ export default function SubscriptionLink() {
   if (status === "loading") return <Loading />;
   return (
     <Layout showNav={!(isMobile && payScreen)}>
-      <SubscriptionTab linkAction={action as LinkAction} onPayScreen={setPayScreen} />
+      <SubscriptionTab linkAction={action as LinkAction} onPayScreen={setPayScreen} plans={plans === "on"} />
     </Layout>
   );
 }

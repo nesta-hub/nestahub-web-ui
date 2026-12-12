@@ -144,7 +144,7 @@ describe("tracking: the 2-day count (AC 7, 10, 37)", () => {
     expect(await screen.findByText("Count tonight, 7pm (1 of 2)")).toBeInTheDocument();
     expect(screen.getByText(/We'll ask on WhatsApp\. Dates are estimates until then\./)).toBeInTheDocument();
     expect(screen.getByText("Once a month · 26th")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Change" })).toHaveAttribute("href", "#plan");
+    expect(screen.getByRole("button", { name: "Change" })).toBeInTheDocument();
 
     const card = screen.getByRole("region", { name: "Next basket" });
     expect(card).toHaveAttribute("id", "plan");
