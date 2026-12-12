@@ -157,7 +157,6 @@ export function PlanItemSheet({ item, plan, items, open, busy, onClose, onBasket
     : undefined;
   const enough = p.enoughUntil ?? basket?.enoughUntil ?? null;
   const source = p.usageSource ? `${SOURCE_LABEL[p.usageSource]}${p.usageSourceAt ? ` ${formatDay(lagosToday(new Date(p.usageSourceAt)))}` : ""}` : undefined;
-  const check = p.kind === "formula" ? `We'll check the feed every ${plan.settings.feedCheckWeeks} weeks` : p.kind === "diapers" ? `We'll check the fit every ${plan.settings.sizeCheckWeeks} weeks` : undefined;
   const others = items.filter((i) => i.id !== item.id && i.status === "active");
 
   // ---- typed usage
@@ -191,7 +190,8 @@ export function PlanItemSheet({ item, plan, items, open, busy, onClose, onBasket
           {!fixed && p.dailyUse !== null && (
             <MenuRow icon={<Timer className="h-4 w-4" />} label="Usage" sub={source} detail={usageText(p.kind, p.dailyUse)} onClick={() => go("usage")} />
           )}
-          <InfoRow icon={<Info className="h-4 w-4" />} label="Size" sub={check} detail={p.size ?? item.variantLabel ?? undefined} />
+          {/* No size or feed check any more (NH-55 round 1b, decision B): one usage check-in every 2 months replaced them. */}
+          <InfoRow icon={<Info className="h-4 w-4" />} label="Size" detail={p.size ?? item.variantLabel ?? undefined} />
           {paused ? (
             <MenuRow icon={<PlayCircle className="h-4 w-4" />} label="Resume" sub="Paused" onClick={() => void finish(onResume())} />
           ) : (

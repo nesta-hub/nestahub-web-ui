@@ -332,7 +332,7 @@ describe("an item's sheet (AC 35, 37; design item, usage, stop)", () => {
     return screen.findByRole("dialog");
   };
 
-  it("Basket, Usage with its source, Size with its check, Pause, and Stop this item", async () => {
+  it("Basket, Usage with its source, Size with no fit check (NH-55 round 1b), Pause, and Stop this item", async () => {
     show(tab(activeMonthly()));
     const sheet = within(await openItem());
     expect(sheet.getByText("Size 3", { selector: "span.text-shop-muted" })).toBeInTheDocument();
@@ -340,9 +340,10 @@ describe("an item's sheet (AC 35, 37; design item, usage, stop)", () => {
     expect(rows).toEqual([
       "BasketCovers you to Fri 29 Jan3 × Large pack · ₦52,800",
       "UsageCounted Mon 7 DecAbout 8 a day",
-      "SizeWe'll check the fit every 8 weeksSize 3",
+      "SizeSize 3",
       "PauseNo reminders until you turn it back on",
     ]);
+    expect(sheet.queryByText(/check the (fit|feed)/)).toBeNull();
     expect(sheet.getByRole("button", { name: "Stop this item" })).toBeInTheDocument();
     // Legacy options are not offered on a plan item (no frequency: AC 9).
     expect(sheet.queryByText("Change renewal frequency")).toBeNull();

@@ -340,7 +340,8 @@ export interface PlanTabView {
   empty: { fromLastOrder: OfferItem[]; orderNumber: string | null } | null;
   /** The day the plan switch suggests for Once a month (settings, 26 by default). */
   suggestedMonthlyDay: number;
-  settings: { sizeCheckWeeks: number; feedCheckWeeks: number; bufferUnconfirmedDays: number; bufferConfirmedDays: number };
+  /** The check intervals are unused since one 2-monthly usage check-in replaced the size and feed checks (NH-55 round 1b). */
+  settings: { sizeCheckWeeks?: number; feedCheckWeeks?: number; bufferUnconfirmedDays: number; bufferConfirmedDays: number };
 }
 
 /** A plan item's own block on the tab's item (`ItemView.plan`). Null for a legacy item. */
