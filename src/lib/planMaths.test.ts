@@ -81,6 +81,16 @@ describe('the monthly basket (AC 20, 21, 22d)', () => {
     expect(basketOutcome(maths, { L: 9 }).coversTo).toBe('2027-01-31');
   });
 
+  it('a basket on another day than the maths\' carries the leftover to its own day (§2.4, R1-2 fix round 2)', () => {
+    // 24 left on her 26th at 8 a day is 56 on the 22nd: 22 Dec + floor((252 + 56) ÷ 8) = 38 days = 29 Jan, as from the 26th.
+    const maths: BasketMaths = { dailyUse: 8, deliveryDate: '2026-12-26', leftoverAtDelivery: 24, nextMonthlyDate: '2027-01-26', packs: [LARGE] };
+    expect(basketOutcome(maths, { L: 3 }, '2026-12-22').coversTo).toBe('2027-01-29');
+    // Delivered 2 days after the maths' day: 24 − 16 = 8 left, 28 Dec + floor(260 ÷ 8) = 32 days = 29 Jan.
+    expect(basketOutcome(maths, { L: 3 }, '2026-12-28').coversTo).toBe('2027-01-29');
+    // Delivered after she has run out: nothing left that day, never a negative leftover.
+    expect(basketOutcome(maths, { L: 3 }, '2027-01-02').coversTo).toBe(coversTo('2027-01-02', 252, 0, 8));
+  });
+
   it('covers-to rounds down a fraction of a day, and days short is never negative', () => {
     expect(coversTo('2026-12-26', 252, 24, 8)).toBe('2027-01-29'); // 276 ÷ 8 = 34.5 → 34
     expect(daysShort('2027-01-29', '2027-01-26')).toBe(0);

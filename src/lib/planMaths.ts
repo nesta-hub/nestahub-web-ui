@@ -69,7 +69,11 @@ export function daysShort(coversToDate: Ymd, nextMonthlyDate: Ymd): number {
  */
 export function basketOutcome(maths: BasketMaths, quantities: Readonly<Record<string, number>>, deliveryDate: Ymd = maths.deliveryDate) {
   const totals = basketTotals(maths.packs, quantities);
-  const lastsTo = coversTo(deliveryDate, totals.units, maths.leftoverAtDelivery, maths.dailyUse);
+  // The leftover is the maths' own day's; on another day it is the same stock line, d a day more (earlier) or less
+  // (later). Nothing left on the maths' day counts as nothing left on the basket's day too.
+  const gap = daysBetween(deliveryDate, maths.deliveryDate);
+  const left = maths.leftoverAtDelivery > 0 ? Math.max(0, maths.leftoverAtDelivery + maths.dailyUse * gap) : 0;
+  const lastsTo = coversTo(deliveryDate, totals.units, left, maths.dailyUse);
   return { ...totals, coversTo: lastsTo, shortDays: daysShort(lastsTo, maths.nextMonthlyDate) };
 }
 
