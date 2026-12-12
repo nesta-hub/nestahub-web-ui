@@ -37,6 +37,7 @@ export interface PackOption {
   unitsPerPack: number;
   planPriceKobo: number;
   priceKobo: number;
+  /** Always true for plan packs: plans ignore stock (NH-55 round 1b). Kept for compatibility; not read. */
   available: boolean;
   main: boolean;
 }
@@ -474,6 +475,7 @@ export interface PlanCatalogItem extends PlanProductInfo {
   planPriceKobo: number;
   /** Already a live item on her plan ("On your plan"). */
   onPlan: boolean;
+  /** Always true: plans ignore stock (NH-55 round 1b). Kept for compatibility; not read. */
   available: boolean;
 }
 

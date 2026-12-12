@@ -9,6 +9,7 @@ import { formatKobo } from "@/utils/wallet";
 /**
  * One product and size that can go on a plan (design `add-items`): its picture, name, size and main pack, the plan
  * price with the normal price struck through, then Add / Added. One already on her plan says so and can't be added.
+ * Plans ignore stock (NH-55 round 1b), so every other one can be added.
  */
 export function PlanCatalogTile({ item, picked, onToggle }: { item: PlanCatalogItem; picked: boolean; onToggle: () => void }) {
   const name = brandedName(item.brand, item.productName);
@@ -25,8 +26,6 @@ export function PlanCatalogTile({ item, picked, onToggle }: { item: PlanCatalogI
         <span className="mt-2.5 flex h-10 items-center justify-center gap-1 rounded-full bg-[#E8EDE5] text-[13px] font-semibold text-[#34443A]">
           <Check className="h-4 w-4" aria-hidden="true" /> On your plan
         </span>
-      ) : !item.available ? (
-        <span className="mt-2.5 flex h-10 items-center justify-center rounded-full bg-[#EFEAE4] text-[13px] font-semibold text-shop-muted">Out of stock</span>
       ) : (
         <button
           type="button"

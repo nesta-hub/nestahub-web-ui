@@ -152,7 +152,8 @@ export function RunningLowSheet({ open, onClose, items, preview, onPay, busy }: 
       {picked.length === 0 && <p className="mt-3 text-[13px] text-shop-muted">We'll suggest a top-up for each item you choose.</p>}
       {lines.map(({ item, server, quantities, units, reaches, short }) => {
         const name = brandedName(item.brand, item.productName);
-        const packs = server ? server.packs.filter((p) => p.available || (quantities[p.variantId] ?? 0) > 0) : [];
+        // Plans ignore stock (NH-55 round 1b): every pack of the item is offered.
+        const packs = server ? server.packs : [];
         return (
           <section key={item.id} aria-label={`${name} top-up`} className="mt-3 rounded-[18px] bg-white p-3.5 shadow-[0_8px_20px_-12px_rgba(51,38,28,0.3)]">
             <div className="flex items-center gap-2.5">

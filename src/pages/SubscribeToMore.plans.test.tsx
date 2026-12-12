@@ -112,6 +112,18 @@ describe("the plan products (design add-items)", () => {
     expect(button("Continue")).toBeEnabled();
   });
 
+  it("a product the shop has marked unavailable can still be added: plans ignore stock (NH-55 round 1b)", async () => {
+    // An older api could still say a product is unavailable; the plan offers it all the same.
+    plans.catalog.mockResolvedValue({ items: CATALOG.items.map((item) => (item.productId === "p-p" ? { ...item, available: false } : item)) });
+    show();
+    const grid = await screen.findByRole("list", { name: "Products for your plan" });
+    const pampers = within(grid).getByText("Pampers Baby-Dry").closest("li") as HTMLElement;
+    expect(within(pampers).queryByText(/out of stock/i)).toBeNull();
+    fireEvent.click(within(pampers).getByRole("button", { name: "Add: Pampers Baby-Dry Size 3" }));
+    expect(within(pampers).getByRole("button", { name: "Added: Pampers Baby-Dry Size 3" })).toHaveAttribute("aria-pressed", "true");
+    expect(button("Continue")).toBeEnabled();
+  });
+
   it("the chips show one kind at a time", async () => {
     show();
     await screen.findByRole("list", { name: "Products for your plan" });

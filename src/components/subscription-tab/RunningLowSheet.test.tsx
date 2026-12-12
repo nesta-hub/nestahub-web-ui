@@ -235,3 +235,24 @@ describe("Running low? (AC 27)", () => {
     expect(screen.queryByRole("button", { name: /Running low/ })).toBeNull();
   });
 });
+
+describe("Running low? ignores stock (NH-55 round 1b)", () => {
+  it("offers every pack of the item, even one the shop has marked unavailable", async () => {
+    // An older api could still say a pack is unavailable; the plan offers it all the same.
+    answerWith({ s1: () => diapersLow({ packs: [LARGE, { ...SMALL, available: false }] }), s2: wipesLow });
+    show();
+    const sheet = await openSheet();
+    fireEvent.click(within(sheet).getByRole("button", { name: "Diapers" }));
+    const section = await within(sheet).findByRole("region", { name: "Kisskids Diapers top-up" });
+    const more = await within(section).findByRole("button", { name: "One more Small pack (40)" });
+    expect(more).toBeEnabled();
+    expect(within(section).getByRole("button", { name: "One more Large pack (84)" })).toBeEnabled();
+    expect(sheet).not.toHaveTextContent(/out of stock|back in stock/i);
+    fireEvent.click(more);
+    await waitFor(() =>
+      expect(plans.previewRunningLow).toHaveBeenLastCalledWith("tok", {
+        items: [{ subscriptionId: "s1", lines: [{ variantId: LARGE.variantId, quantity: 2 }, { variantId: SMALL.variantId, quantity: 1 }] }],
+      }),
+    );
+  });
+});

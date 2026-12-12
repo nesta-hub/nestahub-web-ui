@@ -149,7 +149,8 @@ export function ChangeBasketSheet({ open, onClose, basket, products, remind, onS
       {outcomes.map(({ item, outcome }, n) => {
         const product = products[item.variantId];
         const name = product ? brandedName(product.brand, product.productName) : "";
-        const packs = item.maths.packs.filter((p) => p.available || (draft[item.variantId]?.[p.variantId] ?? 0) > 0);
+        // Plans ignore stock (NH-55 round 1b): every pack of the item is offered.
+        const packs = item.maths.packs;
         return (
           <section key={item.variantId} aria-label={name} className={cn("pb-3", n > 0 && "border-t border-[#EEE8E1] pt-3")}>
             <div className="flex items-center gap-2.5 pb-1">

@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { PlanApiError, type PlanSetupInput } from "@/lib/plans";
-import { DIAPERS_ITEM, FORMULA_ITEM, LARGE, MULTI, SMALL, WIPES_ITEM, monthlyPreview, runoutPreview, setupItem, setupResult, setupView } from "@/test/planFixtures";
+import { DIAPERS_ITEM, FORMULA_ITEM, LARGE, MULTI, SMALL, WIPES_ITEM, basketItem, monthlyPreview, packLine, runoutPreview, setupItem, setupResult, setupView } from "@/test/planFixtures";
 import { PlanSetupPage } from "./PlanSetup";
 import SubscribeSetup from "./SubscribeSetup";
 
@@ -345,6 +345,26 @@ describe("step 3: your plan (AC 7, 9, 18, 19)", () => {
     fireEvent.click(button("Start my plan"));
     await screen.findByText("Your plan is set up");
     expect(api.commit.mock.calls[0][1]).toMatchObject({ remindTopUp: true, basketOverrides: { [LARGE.variantId]: expect.any(Array) } });
+  });
+
+  it("Change offers every pack, even one the shop has marked unavailable: plans ignore stock (NH-55 round 1b)", async () => {
+    // An older api could still say a pack is unavailable; the plan offers it all the same.
+    const preview = monthlyPreview();
+    const diapers = basketItem([LARGE, { ...SMALL, available: false }], [packLine(LARGE, 3), packLine(SMALL, 0)]);
+    api.preview.mockImplementation(async (_tok: string, input: PlanSetupInput) =>
+      input.buyerType === "monthly" ? { ...preview, basket: { ...preview.basket!, items: [diapers, preview.basket!.items[1]] } } : runoutPreview(),
+    );
+    show();
+    await stepOne("Once a month");
+    answerAll();
+    fireEvent.click(button("Proceed"));
+    await screen.findByRole("region", { name: "Top-up" });
+    fireEvent.click(button("Change"));
+    const sheet = await screen.findByRole("dialog");
+    const region = within(sheet).getByRole("region", { name: "Kisskids Diapers" });
+    expect(within(region).getByRole("button", { name: "One more Small pack (40)" })).toBeEnabled();
+    expect(within(region).getByRole("button", { name: "One more Large pack (84)" })).toBeEnabled();
+    expect(sheet).not.toHaveTextContent(/out of stock|back in stock/i);
   });
 
   it("Back to our suggestion puts the suggested packs back", async () => {
