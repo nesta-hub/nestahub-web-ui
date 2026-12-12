@@ -74,7 +74,24 @@ function RunoutRows({ plan }: { plan: PlanPlanView }) {
 
 // ---------------------------------------------------------------- Once a month: the top-up (AC 22, 22a, 22b)
 
-export function TopUpCard({ topUp, items, choice, onChoice, monthlyDay, fromOrder }: { topUp: TopUpView; items: PreviewItem[]; choice: "add" | "declined" | null; onChoice: (choice: "add" | "declined" | null) => void; monthlyDay: number | null; fromOrder: boolean }) {
+export function TopUpCard({
+  topUp,
+  items,
+  choice,
+  onChoice,
+  monthlyDay,
+  fromOrder,
+  busy,
+}: {
+  topUp: TopUpView;
+  items: ReadonlyArray<Pick<PreviewItem, "variantId" | "imageUrl" | "kind">>;
+  choice: "add" | "declined" | null;
+  onChoice: (choice: "add" | "declined" | null) => void;
+  monthlyDay: number | null;
+  fromOrder: boolean;
+  /** On the tab the choice is saved at once: the buttons wait for it. */
+  busy?: boolean;
+}) {
   const rows = topUp.items.map((t) => ({ t, item: items.find((i) => i.variantId === t.variantId) }));
   const firstOut = [...topUp.items].sort((a, b) => a.runOutDate.localeCompare(b.runOutDate))[0];
   const packs = topUp.items.map((t) => packsText(t.lines)).join(", ");
@@ -125,10 +142,10 @@ export function TopUpCard({ topUp, items, choice, onChoice, monthlyDay, fromOrde
         </div>
       ))}
       <div className="mt-3 grid grid-cols-2 gap-2">
-        <button type="button" onClick={() => onChoice("add")} className={cn("flex h-12 items-center justify-center rounded-full border-2 border-shop-ink bg-shop-ink text-[14px] font-semibold text-shop-cream", FOCUS_RING)}>
+        <button type="button" disabled={busy} onClick={() => onChoice("add")} className={cn("flex h-12 items-center justify-center rounded-full border-2 border-shop-ink bg-shop-ink text-[14px] font-semibold text-shop-cream disabled:opacity-50", FOCUS_RING)}>
           Add top-up
         </button>
-        <button type="button" onClick={() => onChoice("declined")} className={cn("flex h-12 items-center justify-center rounded-full border-2 border-[#CFC5BA] bg-white text-[14px] font-semibold", FOCUS_RING)}>
+        <button type="button" disabled={busy} onClick={() => onChoice("declined")} className={cn("flex h-12 items-center justify-center rounded-full border-2 border-[#CFC5BA] bg-white text-[14px] font-semibold disabled:opacity-50", FOCUS_RING)}>
           I'll manage
         </button>
       </div>

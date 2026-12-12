@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useAuth } from "@/contexts/AuthContext";
 import { resetSubscribeEnabled } from "@/hooks/useSubscribeEnabled";
+import { PLAN_CODES, PlanApiError } from "@/lib/plans";
 import { BOX_CODES, BoxApiError, subscriptionBoxesApi, type MyBoxes } from "@/lib/subscriptionBoxes";
 
 /** What to say when Pay now or "Payment made" comes after the order's pay-by time. */
@@ -14,6 +15,14 @@ function friendlyMessage(error: unknown): string {
     if (error.code === BOX_CODES.totalChanged) return "The price has changed. Please check the new total.";
     if (error.code === BOX_CODES.payByPassed) return PAY_BY_PASSED_MESSAGE;
     if (error.code === BOX_CODES.paymentStarted || error.code === BOX_CODES.notEditable) return "This order can no longer be changed.";
+    return error.message;
+  }
+  // Plans (NH-55): the plan's own refusals.
+  if (error instanceof PlanApiError) {
+    if (error.code === PLAN_CODES.signInRequired) return "Please sign in to do this.";
+    if (error.code === PLAN_CODES.stateConflict) return "Your plan changed meanwhile. Please try again.";
+    if (error.code === PLAN_CODES.topUpPaid) return "That top-up is already paid, so it can't change.";
+    if (error.code === PLAN_CODES.undoExpired) return "It's too late to undo that now.";
     return error.message;
   }
   return "Something went wrong. Please try again.";

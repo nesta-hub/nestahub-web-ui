@@ -392,7 +392,9 @@ export const subscriptionBoxesApi = {
   previewFrequency: (accessToken: string | null | undefined, subscriptionId: string, frequency: RenewalFrequency) =>
     boxFetch<{ nextDue: string }>(`/items/${subscriptionId}/frequency/preview`, accessToken, { method: 'POST', body: { frequency } }),
 
-  pause: (accessToken: string | null | undefined, subscriptionId: string) => boxFetch<{ ok: true }>(`/items/${subscriptionId}/pause`, accessToken, { method: 'POST' }),
+  /** `reason`: plans only (NH-55), an optional one-tap reason code. */
+  pause: (accessToken: string | null | undefined, subscriptionId: string, reason?: string) =>
+    boxFetch<{ ok: true }>(`/items/${subscriptionId}/pause`, accessToken, { method: 'POST', body: reason ? { reason } : undefined }),
   resume: (accessToken: string | null | undefined, subscriptionId: string) => boxFetch<{ ok: true }>(`/items/${subscriptionId}/resume`, accessToken, { method: 'POST' }),
   reactivate: (accessToken: string | null | undefined, subscriptionId: string) => boxFetch<{ ok: true }>(`/items/${subscriptionId}/reactivate`, accessToken, { method: 'POST' }),
 

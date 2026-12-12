@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode, type RefObject } from "react";
 import { Choice, CARD, PlanThumb } from "@/components/plans/kit";
 import { FOCUS_RING } from "@/components/subscription-tab/a11y";
 import { brandedName } from "@/lib/subscriptionBoxes";
@@ -45,6 +45,30 @@ export function DayGrid({ value, onChange }: { value: number | null; onChange: (
       </div>
       {value !== null && value >= 29 && <p className="mt-2 px-1 text-[12.5px] text-shop-muted">Shorter months: the last day.</p>}
     </div>
+  );
+}
+
+/**
+ * The day chips (AC 4): 25th, 26th · suggested, 28th, Last day of the month, Other day → the 1–31 grid. Shared by
+ * setup step 1 and the tab's "How you buy" sheet.
+ */
+export function DayChips({ labelledBy, day, otherDay, onDay, suggestedDay, gridRef }: { labelledBy: string; day: DayChoice; otherDay: number | null; onDay: (day: DayChoice, otherDay: number | null) => void; suggestedDay: number; gridRef?: RefObject<HTMLDivElement> }) {
+  return (
+    <>
+      <div role="radiogroup" aria-labelledby={labelledBy} className="flex flex-wrap gap-2">
+        {DAYS.map((d) => (
+          <Chip key={d.key} on={day === d.key} onClick={() => onDay(d.key, d.key === "other" ? otherDay : null)}>
+            {d.key === "other" && day === "other" && otherDay ? ordinal(otherDay) : d.label}
+            {d.day === suggestedDay && d.key !== "last" && <span className={cn("text-[11px] font-medium", day === d.key ? "text-shop-cream/80" : "text-shop-muted")}>· suggested</span>}
+          </Chip>
+        ))}
+      </div>
+      {day === "other" && (
+        <div ref={gridRef} className="scroll-mb-36">
+          <DayGrid value={otherDay} onChange={(n) => onDay("other", n)} />
+        </div>
+      )}
+    </>
   );
 }
 
@@ -138,19 +162,7 @@ export function BuyerTypeStep({ items, picked, onPick, buyer, onBuyer, day, othe
             <h3 className="mb-3 text-[17px] font-bold" id="day-q">
               Which day?
             </h3>
-            <div role="radiogroup" aria-labelledby="day-q" className="flex flex-wrap gap-2">
-              {DAYS.map((d) => (
-                <Chip key={d.key} on={day === d.key} onClick={() => onDay(d.key, d.key === "other" ? otherDay : null)}>
-                  {d.key === "other" && day === "other" && otherDay ? ordinal(otherDay) : d.label}
-                  {d.day === suggestedDay && d.key !== "last" && <span className={cn("text-[11px] font-medium", day === d.key ? "text-shop-cream/80" : "text-shop-muted")}>· suggested</span>}
-                </Chip>
-              ))}
-            </div>
-            {day === "other" && (
-              <div ref={gridRef} className="scroll-mb-36">
-                <DayGrid value={otherDay} onChange={(n) => onDay("other", n)} />
-              </div>
-            )}
+            <DayChips labelledBy="day-q" day={day} otherDay={otherDay} onDay={onDay} suggestedDay={suggestedDay} gridRef={gridRef} />
           </div>
         )}
       </div>

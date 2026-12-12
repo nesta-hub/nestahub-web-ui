@@ -362,6 +362,111 @@ export type PlanItem = SubscribedItem & { plan: PlanItemView };
 
 export const isPlanItem = (item: SubscribedItem): item is PlanItem => !!item.plan;
 
+// ---- tab actions (§7) ----
+
+/** How she buys, for the whole plan (AC 4, 37). Switching to monthly with a top-up proposed and no choice means add. */
+export interface PlanChangeInput {
+  buyerType: BuyerType;
+  monthlyDay?: number;
+  topUp?: 'add' | 'declined';
+}
+
+/** A typed usage from the item sheet (not capped, D4): diapers changes a day; wipes per change; formula bottles and scoops. */
+export interface UsageInput {
+  figures: Array<{ figure: FigureKey; value: number }>;
+}
+
+/** Her next basket for one item: packs, or null for "back to our suggestion"; and "Remind me for a top-up" (AC 21, 22d). */
+export interface BasketInput {
+  lines: PackLineInput[] | null;
+  remindTopUp?: boolean;
+}
+
+/** "Running low?" on the tab (AC 27): the items she picked; packs left out mean "the suggested ones". */
+export interface RunningLowInput {
+  items: Array<{ subscriptionId: string; lines?: PackLineInput[] }>;
+}
+
+export interface RunningLowItem {
+  subscriptionId: string;
+  /** 2 days × daily use (v3.5). */
+  assumedUnitsLeft: number;
+  dailyUse: number;
+  lines: PackLine[];
+  suggested: PackLine[];
+  packs: PackOption[];
+  /** What it has to reach: her basket (monthly), a paid top-up (bridge), or her next delivery (when it runs out). */
+  target: { kind: 'basket' | 'paid_topup' | 'next_delivery'; date: Ymd };
+  reachesDate: Ymd;
+  short: boolean;
+  purpose: 'topup' | 'bridge';
+  replacesUnpaidTopUp: { boxId: string; date: Ymd } | null;
+  paidTopUp: { boxId: string; date: Ymd } | null;
+}
+
+export interface RunningLowPreview {
+  today: Ymd;
+  earliest: { date: Ymd; payBy: Iso };
+  /** One fee for every item she picked. */
+  deliveryFeeKobo: number | null;
+  items: RunningLowItem[];
+  subtotalKobo: number;
+  totalKobo: number | null;
+}
+
+export interface RunningLowResult {
+  boxId: string;
+  deliveryDate: Ymd;
+  confirmBy: Iso;
+  totalKobo: number | null;
+  replacedBoxIds: string[];
+}
+
+/** Turning a paused plan back on (AC 34): "Still about n a day?" and "How much is left?". */
+export interface ResumeInput {
+  usage: 'same' | 'count';
+  left: LeftAnswer;
+  subscriptionIds?: string[];
+}
+
+export interface ResumeResult {
+  usage: { recount: boolean; items: Array<{ subscriptionId: string; dailyUse: number; usageSource: UsageSource }> };
+  items: Array<{ subscriptionId: string; runOutDate: Ymd; deliveryDate: Ymd }>;
+  delivery: { date: Ymd; earliest: boolean; boxId: string | null; payBy: Iso | null };
+  /** now: Pay now (the box's pay); reminder: we remind her on `reminderDate`. */
+  payLink: 'now' | 'reminder';
+  reminderDate: Ymd | null;
+  totalKobo: number | null;
+}
+
+export interface TopUpResult {
+  decision: 'add' | 'declined';
+  boxId: string | null;
+  deliveryDate: Ymd | null;
+  payLinkNow: boolean;
+}
+
+/** Why she pauses or stops an item (optional, one tap). Stored as given. */
+export type StopReason = 'enough_for_now' | 'moved_on' | 'buy_elsewhere' | 'too_many_messages' | 'other';
+
+// ---- subscribe to more products (§9) ----
+
+/** One tile: a product and size that can go on a plan, priced by its main pack. */
+export interface PlanCatalogItem extends PlanProductInfo {
+  variantId: string;
+  packLabel: string;
+  unitsPerPack: number;
+  priceKobo: number;
+  planPriceKobo: number;
+  /** Already a live item on her plan ("On your plan"). */
+  onPlan: boolean;
+  available: boolean;
+}
+
+export interface PlanCatalog {
+  items: PlanCatalogItem[];
+}
+
 // ---- web count (§8) ----
 
 export interface CountFigure {
@@ -436,6 +541,10 @@ export const PLAN_CODES = {
   planRequired: 'PLAN_REQUIRED',
   countClosed: 'PLAN_COUNT_CLOSED',
   countNotDue: 'PLAN_COUNT_NOT_DUE',
+  noTopUp: 'PLAN_NO_TOPUP',
+  topUpPaid: 'PLAN_TOPUP_PAID',
+  nothingToUndo: 'PLAN_NOTHING_TO_UNDO',
+  undoExpired: 'PLAN_UNDO_EXPIRED',
 } as const;
 
 // ---- the calls -------------------------------------------------------------------------
@@ -506,6 +615,45 @@ export const plansApi = {
 
   saveCount: (accessToken: string | null | undefined, input: CountInput) =>
     planFetch<CountView>('/count', accessToken, { method: 'POST', body: input as unknown as Json }),
+
+  // ---- the tab (§7): each write answers { ok: true } unless said, and the tab reads itself again ----
+
+  /** Every item replanned with another buyer type or monthly day. Writes nothing. */
+  previewChange: (accessToken: string | null | undefined, input: PlanChangeInput) =>
+    planFetch<PlanPlanView>('/me/preview', accessToken, { method: 'POST', body: input as unknown as Json }),
+
+  change: (accessToken: string | null | undefined, input: PlanChangeInput) =>
+    planFetch<{ ok: true }>('/me', accessToken, { method: 'PATCH', body: input as unknown as Json }),
+
+  setUsage: (accessToken: string | null | undefined, subscriptionId: string, input: UsageInput) =>
+    planFetch<{ ok: true }>(`/items/${subscriptionId}/usage`, accessToken, { method: 'PATCH', body: input as unknown as Json }),
+
+  /** The next basket for one item with these packs: lasts till, days short. Writes nothing. */
+  previewBasket: (accessToken: string | null | undefined, subscriptionId: string, input: BasketInput) =>
+    planFetch<BasketItemView>(`/items/${subscriptionId}/basket/preview`, accessToken, { method: 'POST', body: input as unknown as Json }),
+
+  setBasket: (accessToken: string | null | undefined, subscriptionId: string, input: BasketInput) =>
+    planFetch<{ ok: true }>(`/items/${subscriptionId}/basket`, accessToken, { method: 'PUT', body: input as unknown as Json }),
+
+  previewRunningLow: (accessToken: string | null | undefined, input: RunningLowInput) =>
+    planFetch<RunningLowPreview>('/running-low/preview', accessToken, { method: 'POST', body: input as unknown as Json }),
+
+  /** Makes (or updates) the earliest delivery; she pays it with the box's own Pay now. */
+  runningLow: (accessToken: string | null | undefined, input: RunningLowInput) =>
+    planFetch<RunningLowResult>('/running-low', accessToken, { method: 'POST', body: input as unknown as Json }),
+
+  resume: (accessToken: string | null | undefined, input: ResumeInput) =>
+    planFetch<ResumeResult>('/resume', accessToken, { method: 'POST', body: input as unknown as Json }),
+
+  sizeUndo: (accessToken: string | null | undefined, subscriptionId: string) =>
+    planFetch<{ ok: true }>(`/items/${subscriptionId}/size-undo`, accessToken, { method: 'POST' }),
+
+  /** Add the top-up, or "I'll manage" (AC 22a, 22b): one decision for the whole proposal. */
+  topUp: (accessToken: string | null | undefined, decision: 'add' | 'declined') =>
+    planFetch<TopUpResult>('/topup', accessToken, { method: 'POST', body: { decision } }),
+
+  catalog: (accessToken: string | null | undefined, kind?: PlanKind) =>
+    planFetch<PlanCatalog>(kind ? `/catalog?kind=${kind}` : '/catalog', accessToken),
 };
 
 // ---- words the plan screens share ------------------------------------------------------
@@ -557,6 +705,57 @@ const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Se
 export function dayMonth(ymd: Ymd): string {
   const [, m, d] = ymd.split('-').map(Number);
   return `${d} ${MONTH_NAMES[m - 1]}`;
+}
+
+/** "diapers & wipes", "diapers, wipes & formula": each kind once, in the order given. */
+export function kindsWords(kinds: readonly PlanKind[]): string {
+  const names = [...new Set(kinds)].map(kindName);
+  return names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} & ${names[names.length - 1]}`;
+}
+
+/** "About 8 a day", "About 108 g a day" (formula is counted in grams). */
+export function usageText(kind: PlanKind, dailyUse: number): string {
+  return `About ${Math.round(dailyUse)}${kind === 'formula' ? ' g' : ''} a day`;
+}
+
+/** Where her daily use comes from, as the item sheet says it (AC 37). */
+export const SOURCE_LABEL: Record<UsageSource, string> = {
+  counted: 'Counted',
+  answered: 'Your answer',
+  typical: 'Typical figure you accepted',
+  corrected: 'Corrected from your replies',
+  fixed: 'Fixed schedule',
+};
+
+/** Her answers to "How much is left?" (AC 25, 34), as the buttons say them. */
+export const LEFT_LABEL: Record<LeftAnswer, string> = {
+  out: 'Out or almost out',
+  few: 'A few days',
+  week: 'About a week',
+  two_weeks: '2 weeks+',
+};
+
+/** The optional one-tap reason for pausing or stopping (AC 33), in the design's words. */
+export const STOP_REASONS: ReadonlyArray<{ code: StopReason; label: string }> = [
+  { code: 'enough_for_now', label: 'I have enough for now' },
+  { code: 'moved_on', label: 'My baby moved on from these' },
+  { code: 'buy_elsewhere', label: 'I buy them elsewhere' },
+  { code: 'too_many_messages', label: 'Too many messages' },
+  { code: 'other', label: 'Something else' },
+];
+
+/** "12:00 today", "12:00 tomorrow" or "12:00 Mon 7 Dec": a pay-by moment in Lagos time (UTC+1 all year). */
+export function payByWords(iso: Iso, today: Ymd): string {
+  const t = new Date(new Date(iso).getTime() + 3_600_000);
+  const ymd = t.toISOString().slice(0, 10);
+  const time = `${String(t.getUTCHours()).padStart(2, '0')}:${String(t.getUTCMinutes()).padStart(2, '0')}`;
+  const [y, m, d] = today.split('-').map(Number);
+  const tomorrow = new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
+  if (ymd === today) return `${time} today`;
+  if (ymd === tomorrow) return `${time} tomorrow`;
+  const [, mm, dd] = ymd.split('-').map(Number);
+  const weekday = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(Date.UTC(t.getUTCFullYear(), mm - 1, dd)).getUTCDay()];
+  return `${time} ${weekday} ${dd} ${MONTH_NAMES[mm - 1]}`;
 }
 
 /** "3 × Large pack + 1 × Small pack" for the packs of one item. Packs with none are left out. */

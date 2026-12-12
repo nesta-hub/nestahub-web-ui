@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
+import { useQueries } from "@tanstack/react-query";
 import { Check, Minus, Plus } from "lucide-react";
 import { PlanThumb } from "@/components/plans/kit";
 import { BigButton, BottomSheet, TextButton } from "@/components/subscription-tab/BottomSheet";
 import { FOCUS_RING } from "@/components/subscription-tab/a11y";
 import { basketOutcome } from "@/lib/planMaths";
-import { dayMonth, type BasketView, type PackLine, type PackLineInput, type PlanProductInfo } from "@/lib/plans";
+import { dayMonth, type BasketItemView, type BasketView, type PackLine, type PackLineInput, type PlanProductInfo } from "@/lib/plans";
 import { brandedName, formatDay } from "@/lib/subscriptionBoxes";
 import { cn } from "@/lib/utils";
 import { formatKobo } from "@/utils/wallet";
@@ -49,6 +50,18 @@ function PackStepper({ label, sub, value, onChange }: { label: string; sub: stri
   );
 }
 
+/** The draft, a moment after she stops tapping: what the server is asked about. */
+function useSettled<T>(value: T, ms: number): T {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(value), ms);
+    return () => clearTimeout(timer);
+  }, [value, ms]);
+  return settled;
+}
+
+const linesOf = (quantities: Record<string, number> | undefined): PackLineInput[] => Object.entries(quantities ?? {}).map(([variantId, quantity]) => ({ variantId, quantity }));
+
 interface Props {
   open: boolean;
   onClose: () => void;
@@ -56,7 +69,14 @@ interface Props {
   /** Product facts for each basket item, by its variantId. */
   products: Record<string, PlanProductInfo>;
   remind: boolean;
-  onSave: (overrides: Record<string, PackLineInput[]>, remind: boolean) => void;
+  /** `short`: the items (by variantId) that would run out before her next monthly day. */
+  onSave: (overrides: Record<string, PackLineInput[]>, remind: boolean, short: string[]) => void;
+  /**
+   * The tab (NH-55 P3): the server's word on an edited item (`POST /plans/items/:id/basket/preview`). The page's own
+   * maths answers at once; the server's answer replaces it once it comes, as the authority (contract §10).
+   */
+  preview?: (item: BasketItemView, lines: PackLineInput[]) => Promise<BasketItemView>;
+  busy?: boolean;
 }
 
 /**
@@ -64,7 +84,7 @@ interface Props {
  * the page as she taps (lib/planMaths, the engine's formula). Below what she needs, it says how many days short of
  * her next monthly day, and offers "Remind me for a top-up".
  */
-export function ChangeBasketSheet({ open, onClose, basket, products, remind, onSave }: Props) {
+export function ChangeBasketSheet({ open, onClose, basket, products, remind, onSave, preview, busy }: Props) {
   const fromBasket = (): Draft => Object.fromEntries(basket.items.map((item) => [item.variantId, quantitiesOf(item.lines)]));
   const [draft, setDraft] = useState<Draft>(fromBasket);
   const [remindDraft, setRemindDraft] = useState(remind);
@@ -75,7 +95,26 @@ export function ChangeBasketSheet({ open, onClose, basket, products, remind, onS
     setRemindDraft(remind);
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const outcomes = basket.items.map((item) => ({ item, outcome: basketOutcome(item.maths, draft[item.variantId] ?? {}) }));
+  const settled = useSettled(draft, 300);
+  const previews = useQueries({
+    queries: basket.items.map((item) => {
+      const lines = linesOf(settled[item.variantId]);
+      return {
+        queryKey: ["plan-basket-preview", item.subscriptionId, lines],
+        queryFn: () => preview!(item, lines),
+        enabled: open && !!preview && !!item.subscriptionId && !same(settled[item.variantId] ?? {}, quantitiesOf(item.lines)),
+        retry: false,
+        staleTime: 30_000,
+      };
+    }),
+  });
+
+  const outcomes = basket.items.map((item, n) => {
+    const local = basketOutcome(item.maths, draft[item.variantId] ?? {});
+    const server = previews[n]?.data;
+    const current = server && same(settled[item.variantId] ?? {}, draft[item.variantId] ?? {});
+    return { item, outcome: current ? { ...local, coversTo: server.coversTo, shortDays: server.shortDays } : local };
+  });
   const total = outcomes.reduce((sum, o) => sum + o.outcome.priceKobo, 0);
   const short = outcomes.some((o) => o.outcome.shortDays > 0);
   const overrides = overridesFrom(basket, draft);
@@ -91,7 +130,17 @@ export function ChangeBasketSheet({ open, onClose, basket, products, remind, onS
       footer={
         <>
           {emptied && <p className="mb-2 text-center text-[12.5px] font-semibold text-[#9A4A3A]">Keep at least one pack of each product.</p>}
-          <BigButton disabled={emptied} onClick={() => onSave(overrides, short && remindDraft)}>
+          <BigButton
+            disabled={emptied}
+            busy={busy}
+            onClick={() =>
+              onSave(
+                overrides,
+                short && remindDraft,
+                outcomes.filter((o) => o.outcome.shortDays > 0).map((o) => o.item.variantId),
+              )
+            }
+          >
             Save · {formatKobo(total)}
           </BigButton>
           <TextButton
