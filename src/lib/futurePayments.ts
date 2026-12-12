@@ -13,9 +13,10 @@ export interface FuturePayment {
 /**
  * The "Future payments" lines in the cart and at checkout: the subscribed lines, grouped by when they renew. A line
  * with the new Subscribe choice says what she chose, as its cart row does (a monthly choice is not "In 4 weeks"); an
- * old-style line still says "In N weeks".
+ * old-style line still says "In N weeks". With plans on (NH-55 P5) there are none: the cart has no auto-renew.
  */
-export function futurePayments(items: CartItem[]): FuturePayment[] {
+export function futurePayments(items: CartItem[], plans = false): FuturePayment[] {
+  if (plans) return [];
   const groups = new Map<string, FuturePayment & { order: number }>();
   for (const item of items) {
     if (!item.isAutoRenew || (!item.renewalFrequency && !item.frequencyWeeks)) continue;

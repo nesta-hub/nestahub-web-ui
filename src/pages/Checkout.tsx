@@ -342,7 +342,7 @@ const Checkout = () => {
     setIsSubmitting(true);
     setSubmitError(null);
     try {
-      const orderItems = items.map((item) => toOrderItem(item, subscribeOn));
+      const orderItems = items.map((item) => toOrderItem(item, subscribeOn, plansOn));
 
       const result = await api.createOrder(
         {
@@ -528,7 +528,7 @@ const Checkout = () => {
           productsTotal={totalAmount}
           orderSummary={<ShopOrderSummary items={items} />}
           onProceed={async (params) => {
-            const orderItems = items.map((item) => toOrderItem(item, subscribeOn));
+            const orderItems = items.map((item) => toOrderItem(item, subscribeOn, plansOn));
             return api.createOrder(
               {
                 orderType,
@@ -709,7 +709,7 @@ export default Checkout;
 
 function ShopOrderSummary({ items }: { items: CartItem[] }) {
   const { unavailableIds } = useCart();
-  const sortedRenewals = futurePayments(items);
+  const sortedRenewals = futurePayments(items, usePlansEnabled());
 
   return (
     <>

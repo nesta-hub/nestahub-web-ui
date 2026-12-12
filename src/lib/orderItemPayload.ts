@@ -1,5 +1,17 @@
 import type { CartItem } from '@/contexts/CartContext';
 import { legacyWeeks } from '@/lib/renewalFrequency';
+import type { RenewalFrequency } from '@/lib/subscriptionBoxes';
+
+/** One line of the create-order call. */
+export interface OrderItemPayload {
+  variantId: string;
+  quantity: number;
+  isAutoRenew: boolean;
+  frequencyWeeks?: number | null;
+  subscriptionId?: string;
+  renewalFrequency?: RenewalFrequency;
+  firstRenewalDate?: string;
+}
 
 /**
  * A cart line as the create-order call wants it.
@@ -8,8 +20,12 @@ import { legacyWeeks } from '@/lib/renewalFrequency';
  * (`isAutoRenew` and `frequencyWeeks`). On, a subscription line also says how often it renews in the new way, and for
  * a weekly one the day she wants the first renewal. A subscription line that did not come from the new card (it was
  * switched on in the cart) is sent as "every N weeks", so every new subscription from then on counts from its delivery.
+ *
+ * `plans` is plans being on for her (NH-55 P5, AC 9a): an order is never a subscription, so no subscribe field is
+ * sent (`isAutoRenew` stays, false, as the api requires it).
  */
-export function toOrderItem(item: CartItem, newStyle: boolean) {
+export function toOrderItem(item: CartItem, newStyle: boolean, plans = false): OrderItemPayload {
+  if (plans) return { variantId: item.variantId, quantity: item.quantity, isAutoRenew: false, subscriptionId: item.subscriptionId ?? undefined };
   const frequency = item.isAutoRenew ? (item.renewalFrequency ?? { kind: 'weeks' as const, every: item.frequencyWeeks ?? 4 }) : null;
   return {
     variantId: item.variantId,

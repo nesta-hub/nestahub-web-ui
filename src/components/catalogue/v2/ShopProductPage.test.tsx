@@ -14,7 +14,7 @@ vi.mock("@/lib/metaPixel", () => ({ metaPixel: { addToCart: vi.fn() } }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 const mine = vi.hoisted(() => ({ items: [] as Array<Record<string, unknown>> }));
 const flag = vi.hoisted(() => ({ plans: false }));
-vi.mock("@/hooks/useSubscribeEnabled", () => ({ usePlansEnabled: () => flag.plans }));
+vi.mock("@/hooks/useSubscribeEnabled", () => ({ usePlansEnabled: () => flag.plans, usePlansStatus: () => (flag.plans ? "on" : "off") }));
 vi.mock("@/hooks/useSubscribedItems", async (original) => ({
   ...(await original<typeof import("@/hooks/useSubscribedItems")>()),
   useSubscribedItems: () => (variantId: string | undefined) => mine.items.find((i) => i.variantId === variantId) ?? null,
@@ -242,6 +242,7 @@ describe("with plans on (NH-55 P5; AC 9, 9a)", () => {
   it("Add to cart adds at the normal price, not on auto-renew", () => {
     show();
     fireEvent.click(cta());
-    expect(cart()[0]).toMatchObject({ variantId: "eco-2", isAutoRenew: false, unitPrice: 350_000 });
+    expect(cart()[0]).toMatchObject({ variantId: "eco-2", unitPrice: 350_000 });
+    expect(cart()[0].isAutoRenew ?? false).toBe(false);
   });
 });

@@ -21,7 +21,7 @@ vi.mock("@/lib/lagosDay", async (original) => {
  */
 
 const flag = vi.hoisted(() => ({ on: true, plans: false }));
-vi.mock("@/hooks/useSubscribeEnabled", () => ({ useSubscribeEnabled: () => flag.on, usePlansEnabled: () => flag.on && flag.plans }));
+vi.mock("@/hooks/useSubscribeEnabled", () => ({ useSubscribeEnabled: () => flag.on, usePlansEnabled: () => flag.on && flag.plans, usePlansStatus: () => (flag.on && flag.plans ? "on" : "off") }));
 // She has no subscriptions here (the page that shows one she has is tested in ShopProductPage.test.tsx).
 vi.mock("@/hooks/useSubscribedItems", () => ({ useSubscribedItems: () => () => null }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -200,7 +200,8 @@ describe.each(PAGES)("the %s product page", (_name, Page) => {
     it("adds at the normal price, never on auto-renew (AC 9a)", () => {
       show();
       addToCart();
-      expect(cart()[0]).toMatchObject({ variantId: "v-small", quantity: 1, isAutoRenew: false });
+      expect(cart()[0]).toMatchObject({ variantId: "v-small", quantity: 1, unitPrice: 500_000 });
+      expect(cart()[0].isAutoRenew ?? false).toBe(false);
       expect(cart()[0].renewalFrequency ?? null).toBeNull();
     });
   });

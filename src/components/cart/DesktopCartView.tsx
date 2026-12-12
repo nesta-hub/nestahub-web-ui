@@ -8,6 +8,8 @@ import { formatPrice } from "@/lib/api";
 import { useCheckoutGate } from "@/hooks/useCheckoutGate";
 import { ResumeOrderDrawer } from "./ResumeOrderDrawer";
 import { CHECKOUT_BLOCKED_ID, CheckoutBlockedReason, StillUnavailable, UnavailableNotice } from "./UnavailableNotice";
+import { usePlansEnabled } from "@/hooks/useSubscribeEnabled";
+import { AutoRenewNotice } from "./AutoRenewNotice";
 
 interface DesktopCartViewProps {
   onBack: () => void;
@@ -17,9 +19,11 @@ export function DesktopCartView({ onBack }: DesktopCartViewProps) {
   const navigate = useNavigate();
   const { items, itemCount, totalAmount, unavailableIds } = useCart();
   const gate = useCheckoutGate({ pendingMatch: true });
+  // Plans on (NH-55 P5): no future payments, the cart has no auto-renew.
+  const plansOn = usePlansEnabled();
 
   const renewalGroups = items
-    .filter((item) => item.isAutoRenew && item.frequencyWeeks)
+    .filter((item) => !plansOn && item.isAutoRenew && item.frequencyWeeks)
     .reduce(
       (acc, item) => {
         const freq = item.frequencyWeeks!;
@@ -77,6 +81,7 @@ export function DesktopCartView({ onBack }: DesktopCartViewProps) {
                     {itemCount} {itemCount === 1 ? "item" : "items"} in your cart
                   </h2>
                 </div>
+                <AutoRenewNotice className="mx-5 mt-4" />
                 <div className="divide-y divide-border px-5">
                   {items.map((item) => (
                     <CartItemRow

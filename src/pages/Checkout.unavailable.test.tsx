@@ -21,7 +21,8 @@ vi.mock("@/contexts/AuthContext", () => ({
   }),
 }));
 vi.mock("@/components/layout", () => ({ Layout: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
-vi.mock("@/hooks/useSubscribeEnabled", () => ({ useSubscribeEnabled: () => false, usePlansEnabled: () => false, usePlansStatus: () => "off" }));
+const flag = vi.hoisted(() => ({ plans: false }));
+vi.mock("@/hooks/useSubscribeEnabled", () => ({ useSubscribeEnabled: () => flag.plans, usePlansEnabled: () => flag.plans, usePlansStatus: () => (flag.plans ? "on" : "off") }));
 vi.mock("@/hooks/useGifting", () => ({ useGiftBundle: () => ({ data: undefined }), usePackagingOptions: () => ({ data: [] }) }));
 vi.mock("@/hooks/useOrderConfirmationPoll", () => ({ useOrderConfirmationPoll: () => ({ state: "idle", status: null }) }));
 vi.mock("@/hooks/useDeliveryOptions", () => ({
@@ -112,6 +113,7 @@ async function click(name: string) {
 }
 
 beforeEach(() => {
+  flag.plans = false;
   Element.prototype.scrollIntoView = vi.fn();
   orderAnswers = [];
   fetchMock.mockClear();
@@ -321,5 +323,22 @@ describe("dismissing the notice when every line was refused (1.6, change round 3
 
     fireEvent.click(screen.getByRole("button", { name: "Review items", hidden: true }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Remove and go back to cart", hidden: true })).toBeInTheDocument());
+  });
+});
+
+/** Plans on (NH-55 P5, AC 9a, 41a): an order never carries a subscription, even from a cart that had auto-renew. */
+describe("checkout with plans on", () => {
+  it("sends every line with no subscribe field", async () => {
+    flag.plans = true;
+    orderAnswers = [{ status: 400, body: { message: "stop here" } }];
+    show(1280, [{ ...milk, isAutoRenew: true, frequencyWeeks: 4, renewalFrequency: { kind: "month_date", day: 25 }, subscriptionPrice: 360_000 }, oil]);
+    await fillIn();
+    proceed();
+    await waitFor(() => expect(orderCalls()).toHaveLength(1));
+    const body = JSON.parse(String(orderCalls()[0][1]?.body)) as { items: Array<Record<string, unknown>> };
+    expect(body.items).toEqual([
+      { variantId: "v-milk", quantity: 2, isAutoRenew: false },
+      { variantId: "v-oil", quantity: 1, isAutoRenew: false },
+    ]);
   });
 });

@@ -8,6 +8,8 @@ import { CHECKOUT_BLOCKED_ID, CheckoutBlockedReason, DrawerStillUnavailable, Inl
 import { formatPrice } from "@/lib/api";
 import { futurePayments } from "@/lib/futurePayments";
 import { useCheckoutGate } from "@/hooks/useCheckoutGate";
+import { usePlansEnabled } from "@/hooks/useSubscribeEnabled";
+import { AutoRenewNotice } from "./AutoRenewNotice";
 import { ShoppingBag, Loader2 } from "lucide-react";
 import { metaPixel } from "@/lib/metaPixel";
 
@@ -34,8 +36,8 @@ export function CartDrawer() {
     gate.start();
   };
 
-  // Build upcoming renewals grouped by frequency
-  const sortedRenewals = futurePayments(items);
+  // Build upcoming renewals grouped by frequency (none with plans on, NH-55 P5: the cart has no auto-renew)
+  const sortedRenewals = futurePayments(items, usePlansEnabled());
 
   return (
     <Drawer open={isCartOpen} onOpenChange={(open) => !open && !noticeHoldsDrawer && closeCart()} dismissible={!noticeHoldsDrawer}>
@@ -74,6 +76,7 @@ export function CartDrawer() {
               <div className="flex-1 min-h-0 px-6">
                 <ScrollArea className="h-full">
                   <div className="space-y-3 pb-4 pr-2">
+                    <AutoRenewNotice />
                     {items.map((item) => (
                       <CartItemRow
                         key={`${item.productId}-${item.typeId}-${item.sizeId || 'no-size'}`}

@@ -55,4 +55,10 @@ describe('toOrderItem', () => {
   it('keeps the reorder id', () => {
     expect(toOrderItem(line({ subscriptionId: 'sub-1' }), true).subscriptionId).toBe('sub-1');
   });
+
+  it('with plans on (NH-55 P5, AC 9a) no subscribe field is sent, whatever the cart holds', () => {
+    const item = line({ isAutoRenew: true, frequencyWeeks: 3, renewalFrequency: { kind: 'weeks', every: 3 }, firstRenewalDate: '2026-12-01', subscriptionId: 's1' });
+    expect(toOrderItem(item, true, true)).toEqual({ variantId: 'v1', quantity: 2, isAutoRenew: false, subscriptionId: 's1' });
+    expect(toOrderItem(line(), true, true)).toEqual({ variantId: 'v1', quantity: 2, isAutoRenew: false, subscriptionId: undefined });
+  });
 });

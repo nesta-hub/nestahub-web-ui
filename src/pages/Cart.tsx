@@ -7,6 +7,8 @@ import { DesktopCartView } from "@/components/cart/DesktopCartView";
 import { ResumeOrderDrawer } from "@/components/cart/ResumeOrderDrawer";
 import { CHECKOUT_BLOCKED_ID, CheckoutBlockedReason, StillUnavailable, UnavailableNotice } from "@/components/cart/UnavailableNotice";
 import { useCheckoutGate } from "@/hooks/useCheckoutGate";
+import { usePlansEnabled } from "@/hooks/useSubscribeEnabled";
+import { AutoRenewNotice } from "@/components/cart/AutoRenewNotice";
 import { formatPrice } from "@/lib/api";
 import { futurePayments } from "@/lib/futurePayments";
 import { metaPixel } from "@/lib/metaPixel";
@@ -28,7 +30,9 @@ const Cart = () => {
     gate.start();
   };
 
-  const sortedRenewals = futurePayments(items);
+  // Plans on (NH-55 P5): no future payments, the cart has no auto-renew.
+  const plansOn = usePlansEnabled();
+  const sortedRenewals = futurePayments(items, plansOn);
 
   if (!isMobile) {
     return (
@@ -58,6 +62,7 @@ const Cart = () => {
           <>
             {/* Items */}
             <div className="flex-1 px-4">
+              <AutoRenewNotice className="mb-2" />
               <div className="divide-y divide-border">
                 {items.map((item) => (
                   <CartItemRow

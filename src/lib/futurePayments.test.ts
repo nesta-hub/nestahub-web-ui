@@ -45,4 +45,8 @@ describe("future payments in the cart and at checkout", () => {
   it("leaves out one-time lines", () => {
     expect(futurePayments([item({ isAutoRenew: false, frequencyWeeks: 4 })])).toEqual([]);
   });
+
+  it("with plans on (NH-55 P5) there are none: the cart has no auto-renew", () => {
+    expect(futurePayments([item({ frequencyWeeks: 4, renewalFrequency: { kind: "month_date", day: 25 } })], true)).toEqual([]);
+  });
 });

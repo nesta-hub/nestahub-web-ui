@@ -6,6 +6,7 @@ import { QuantityControl } from "./QuantityControl";
 import { formatPrice } from "@/lib/api";
 import { CloudinaryPresets } from "@/lib/cloudinary";
 import { cn } from "@/lib/utils";
+import { usePlansEnabled } from "@/hooks/useSubscribeEnabled";
 
 interface CartItemRowProps {
   item: CartItem;
@@ -19,6 +20,8 @@ interface CartItemRowProps {
  */
 export function CartItemRow({ item }: CartItemRowProps) {
   const { removeFromCart, updateQuantity, unavailableIds, priceChanges } = useCart();
+  // Plans on (NH-55 P5, AC 9): no auto-renew in the cart, so no "One-time" / "Every N weeks" label either.
+  const plansOn = usePlansEnabled();
   const unavailable = unavailableIds.has(item.variantId);
   const priceChange = unavailable ? undefined : priceChanges[item.variantId];
   const priceChanged = !!priceChange && priceChange.was !== priceChange.now;
@@ -39,8 +42,8 @@ export function CartItemRow({ item }: CartItemRowProps) {
       : [item.typeName, item.sizeName].filter(Boolean); // Legacy fallback
   const variantLabel = variantParts.join(' · ');
 
-  // Calculate display price - use subscription price if subscribed
-  const displayUnitPrice = item.isAutoRenew && item.subscriptionPrice
+  // Calculate display price - use subscription price if subscribed (never with plans on: always the normal price)
+  const displayUnitPrice = !plansOn && item.isAutoRenew && item.subscriptionPrice
     ? item.subscriptionPrice
     : item.unitPrice;
 
@@ -71,7 +74,7 @@ export function CartItemRow({ item }: CartItemRowProps) {
         )}
 
         {/* Purchase type badge */}
-        {item.isAutoRenew ? (
+        {plansOn ? null : item.isAutoRenew ? (
           <span className="text-xs font-medium mt-1 inline-flex items-center gap-1 text-primary">
             <RefreshCw className="w-3 h-3" />
             {/* The new Subscribe card stores her actual choice (monthly on the 25th, ...); an old-style line has only weeks. */}

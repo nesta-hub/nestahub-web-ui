@@ -2,6 +2,8 @@ import { createContext, useContext, useState, ReactNode, useCallback, useMemo, u
 import { addDays } from "date-fns";
 import type { RenewalFrequency } from "@/lib/subscriptionBoxes";
 import { legacyWeeks } from "@/lib/renewalFrequency";
+import { usePlansStatus } from "@/hooks/useSubscribeEnabled";
+import { stripSubscribeFields } from "@/lib/cartPlans";
 
 export interface CartItem {
   variantId: string; // Variant ID from API
@@ -62,6 +64,13 @@ interface CartContextType {
   priceChanges: Readonly<Record<string, { was: number; now: number }>>;
   markCheck: (marks: { unavailableIds: string[]; priceChanges: Record<string, { was: number; now: number }> }) => void;
   clearMarks: () => void;
+  /**
+   * Plans (NH-55 P5, AC 41a): how many lines were on auto-renew when the cart was moved to plans, until the cart has
+   * said so once ("Auto-renew is now a plan"). Null when there is nothing to say.
+   */
+  autoRenewNotice: number | null;
+  /** The cart has shown the notice: it is not shown again. */
+  seeAutoRenewNotice: () => void;
 }
 
 const CartContext = createContext<CartContextType | undefined>(undefined);
@@ -72,6 +81,9 @@ function getItemKey(variantId: string): string {
 
 const CART_STORAGE_KEY = 'nesta_cart_items';
 const SUBSCRIPTION_DATE_STORAGE_KEY = 'nesta_subscription_start_date';
+/** The one-time "Auto-renew is now a plan" notice: how many lines it is about (NH-55 P5, AC 41a). */
+const AUTO_RENEW_NOTICE_STORAGE_KEY = 'nesta_cart_auto_renew_notice';
+
 
 // Helper to safely parse JSON from localStorage
 function loadFromLocalStorage<T>(key: string, defaultValue: T): T {
@@ -101,6 +113,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [unavailableIds, setUnavailableIds] = useState<ReadonlySet<string>>(() => new Set());
   const [priceChanges, setPriceChanges] = useState<Readonly<Record<string, { was: number; now: number }>>>({});
+  const [autoRenewNotice, setAutoRenewNotice] = useState<number | null>(() => loadFromLocalStorage<number | null>(AUTO_RENEW_NOTICE_STORAGE_KEY, null));
   const [subscriptionStartDate, setSubscriptionStartDateState] = useState<Date>(() => {
     const savedDate = loadFromLocalStorage<string | null>(SUBSCRIPTION_DATE_STORAGE_KEY, null);
     return savedDate ? new Date(savedDate) : addDays(new Date(), 1);
@@ -110,6 +123,25 @@ export function CartProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     saveToLocalStorage(CART_STORAGE_KEY, items);
   }, [items]);
+
+  // Plans on (NH-55 P5, AC 41a): once the cart is loaded for her, lines on auto-renew become normal lines at the
+  // normal price, and the cart says so once. With plans off nothing changes.
+  const plans = usePlansStatus();
+  useEffect(() => {
+    if (plans !== 'on') return;
+    const stripped = stripSubscribeFields(items);
+    if (stripped.items === items) return;
+    setItems(stripped.items);
+    if (stripped.autoRenewed > 0) {
+      setAutoRenewNotice(stripped.autoRenewed);
+      saveToLocalStorage(AUTO_RENEW_NOTICE_STORAGE_KEY, stripped.autoRenewed);
+    }
+  }, [plans, items]);
+
+  const seeAutoRenewNotice = useCallback(() => {
+    setAutoRenewNotice(null);
+    localStorage.removeItem(AUTO_RENEW_NOTICE_STORAGE_KEY);
+  }, []);
 
   // Sync subscription start date to localStorage whenever it changes
   useEffect(() => {
@@ -293,7 +325,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
     priceChanges,
     markCheck,
     clearMarks,
-  }), [items, itemCount, totalAmount, isCartOpen, subscriptionStartDate, openCart, closeCart, addToCart, updateQuantity, removeFromCart, clearCart, setSubscriptionStartDate, setItemAutoRenew, setAllItemsAutoRenew, removeItems, applyCurrentPrices, unavailableIds, priceChanges, markCheck, clearMarks]);
+    autoRenewNotice,
+    seeAutoRenewNotice,
+  }), [items, itemCount, totalAmount, isCartOpen, subscriptionStartDate, openCart, closeCart, addToCart, updateQuantity, removeFromCart, clearCart, setSubscriptionStartDate, setItemAutoRenew, setAllItemsAutoRenew, removeItems, applyCurrentPrices, unavailableIds, priceChanges, markCheck, clearMarks, autoRenewNotice, seeAutoRenewNotice]);
 
   return (
     <CartContext.Provider value={value}>
