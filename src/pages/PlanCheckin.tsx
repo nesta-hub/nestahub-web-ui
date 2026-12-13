@@ -55,17 +55,30 @@ function Stepper({ id, label, range, value, onChange }: { id: string; label: str
 
 const start = (n: number | null) => (n === null ? "" : String(n));
 
-/** "No, it changed": the new number(s), starting on what her plan uses now, Save, or "Not sure? Track for 2 days". */
+/**
+ * "No, it changed": the new number(s), starting on what her plan uses now, Save, or "Not sure? Track for 2 days".
+ * Wipes alone (fix round 2b) asks her changes a day, then her wipes per change, the two her wipes a day comes from.
+ */
 function ChangedForm({ view, busy, onAnswer }: { view: CheckinView; busy: CheckinAnswer | null; onAnswer: (input: CheckinInput) => void }) {
   const [changes, setChanges] = useState(() => start(view.current.changesPerDay));
   const [bottles, setBottles] = useState(() => start(view.current.bottles));
   const [scoops, setScoops] = useState(() => start(view.current.scoops));
+  const [wipes, setWipes] = useState(() => start(view.current.wipesPerChange));
   const formula = view.kind === "formula";
-  const ready = formula ? valid(bottles, view.ranges.bottles) && valid(scoops, view.ranges.scoops) : valid(changes, view.ranges.changesPerDay);
+  const wipesOnly = view.kind === "wipes";
+  const ready = formula
+    ? valid(bottles, view.ranges.bottles) && valid(scoops, view.ranges.scoops)
+    : valid(changes, view.ranges.changesPerDay) && (!wipesOnly || valid(wipes, view.ranges.wipesPerChange));
 
   const save = () => {
     if (!ready || busy) return;
-    onAnswer(formula ? { answer: "changed", bottles: Number(bottles), scoops: Number(scoops) } : { answer: "changed", changesPerDay: Number(changes) });
+    onAnswer(
+      formula
+        ? { answer: "changed", bottles: Number(bottles), scoops: Number(scoops) }
+        : wipesOnly
+          ? { answer: "changed", changesPerDay: Number(changes), wipesPerChange: Number(wipes) }
+          : { answer: "changed", changesPerDay: Number(changes) },
+    );
   };
 
   return (
@@ -78,7 +91,10 @@ function ChangedForm({ view, busy, onAnswer }: { view: CheckinView; busy: Checki
               <Stepper id="checkin-scoops" label="How many scoops in each bottle?" range={view.ranges.scoops} value={scoops} onChange={setScoops} />
             </>
           ) : (
-            <Stepper id="checkin-changes" label="How many diaper changes a day now?" range={view.ranges.changesPerDay} value={changes} onChange={setChanges} />
+            <>
+              <Stepper id="checkin-changes" label="How many diaper changes a day now?" range={view.ranges.changesPerDay} value={changes} onChange={setChanges} />
+              {wipesOnly && <Stepper id="checkin-wipes" label="How many wipes per change?" range={view.ranges.wipesPerChange} value={wipes} onChange={setWipes} />}
+            </>
           )}
         </div>
       </section>
@@ -130,7 +146,7 @@ function Result({ kind, outcome }: { kind: CheckinView["kind"]; outcome: Checkin
   const { phrase, runOutDate, trackingFrom } = outcome.result;
   const lasts = runOutDate && (
     <p>
-      {kind === "formula" ? "Your formula lasts" : "Your diapers last"} until about <b className="text-shop-ink">{formatDay(runOutDate)}</b>.
+      {kind === "formula" ? "Your formula lasts" : kind === "wipes" ? "Your wipes last" : "Your diapers last"} until about <b className="text-shop-ink">{formatDay(runOutDate)}</b>.
     </p>
   );
   let title: string;

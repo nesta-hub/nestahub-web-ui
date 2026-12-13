@@ -537,31 +537,47 @@ export interface CountInput {
 
 export type CheckinAnswer = 'still_right' | 'changed' | 'track';
 
-/** The 2-monthly usage check-in, as its email links read it. Wipes follow diapers, so `kind` is diapers or formula. */
+/**
+ * The 2-monthly usage check-in, as its email links read it. Wipes follow diapers, so `kind` is diapers or formula,
+ * or wipes for a plan of wipes alone (fix round 2b).
+ */
 export interface CheckinView {
   /** answered: already answered (any channel); closed: superseded, expired, or the plan is not active. */
   status: 'open' | 'answered' | 'closed';
   answeredWith: CheckinAnswer | null;
   firstName: string | null;
-  kind: 'diapers' | 'formula';
-  /** "Still about 8 diapers a day?", "Still 4 bottles of 3 scoops a day?" */
+  kind: 'diapers' | 'formula' | 'wipes';
+  /** "Still about 8 diapers a day?", "Still 4 bottles of 3 scoops a day?", "Still about 28 wipes a day?" */
   phrase: string;
-  current: { changesPerDay: number | null; bottles: number | null; scoops: number | null };
-  ranges: { changesPerDay: { min: number; max: number }; bottles: { min: number; max: number }; scoops: { min: number; max: number } };
+  /**
+   * Her figures now. Wipes alone: changesPerDay and wipesPerChange, the two her wipes a day comes from, and
+   * wipesPerDay, that figure as the phrase says it; both wipes figures are null for diapers and formula.
+   */
+  current: { changesPerDay: number | null; bottles: number | null; scoops: number | null; wipesPerChange: number | null; wipesPerDay: number | null };
+  ranges: {
+    changesPerDay: { min: number; max: number };
+    bottles: { min: number; max: number };
+    scoops: { min: number; max: number };
+    wipesPerChange: { min: number; max: number };
+  };
   productName: string;
 }
 
-/** Her one answer: still right, a new number (diapers: changes a day; formula: bottles and scoops), or Track for 2 days. */
+/**
+ * Her one answer: still right, new numbers (diapers: changes a day; formula: bottles and scoops; wipes alone: changes
+ * a day and wipes per change), or Track for 2 days.
+ */
 export type CheckinInput =
   | { answer: 'still_right' }
   | { answer: 'changed'; changesPerDay: number }
   | { answer: 'changed'; bottles: number; scoops: number }
+  | { answer: 'changed'; changesPerDay: number; wipesPerChange: number }
   | { answer: 'track' };
 
 export interface CheckinResult {
   status: 'answered';
   answeredWith: CheckinAnswer;
-  /** phrase: after Changed, "About 9 diapers a day from now on."; trackingFrom: the first evening, for track. */
+  /** phrase: after Changed, "About 9 diapers a day from now on." / "About 58 wipes a day from now on."; trackingFrom: the first evening, for track. */
   result: { phrase: string | null; runOutDate: Ymd | null; trackingFrom: Ymd | null };
 }
 

@@ -220,8 +220,8 @@ export const checkinView = (over: Partial<CheckinView> = {}): CheckinView => ({
   firstName: "Adaeze",
   kind: "diapers",
   phrase: "Still about 8 diapers a day?",
-  current: { changesPerDay: 8, bottles: null, scoops: null },
-  ranges: { changesPerDay: { min: 1, max: 20 }, bottles: { min: 1, max: 10 }, scoops: { min: 1, max: 10 } },
+  current: { changesPerDay: 8, bottles: null, scoops: null, wipesPerChange: null, wipesPerDay: null },
+  ranges: { changesPerDay: { min: 1, max: 20 }, bottles: { min: 1, max: 10 }, scoops: { min: 1, max: 10 }, wipesPerChange: { min: 1, max: 10 } },
   productName: "Kisskids Diapers Size 3",
   ...over,
 });

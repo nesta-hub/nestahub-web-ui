@@ -36,7 +36,21 @@ const done = (answeredWith: CheckinResult["answeredWith"], result: Partial<Check
 });
 
 const formulaView = () =>
-  checkinView({ kind: "formula", phrase: "Still 6 bottles of 4 scoops a day?", current: { changesPerDay: null, bottles: 6, scoops: 4 }, productName: "NAN Optipro Stage 1" });
+  checkinView({
+    kind: "formula",
+    phrase: "Still 6 bottles of 4 scoops a day?",
+    current: { changesPerDay: null, bottles: 6, scoops: 4, wipesPerChange: null, wipesPerDay: null },
+    productName: "NAN Optipro Stage 1",
+  });
+
+/** A plan of wipes alone (fix round 2b): 8 changes a day of 3 wipes (× 1.15) is about 28 wipes a day. */
+const wipesView = () =>
+  checkinView({
+    kind: "wipes",
+    phrase: "Still about 28 wipes a day?",
+    current: { changesPerDay: 8, bottles: null, scoops: null, wipesPerChange: 3, wipesPerDay: 28 },
+    productName: "Kisskids Baby Wipes",
+  });
 
 const tabLink = () => screen.getByRole("link", { name: "Go to Subscription" });
 
@@ -129,6 +143,20 @@ describe("Changed (?answer=changed)", () => {
     expect(api.checkin.answer).toHaveBeenCalledWith(null, { answer: "changed", bottles: 5, scoops: 3 });
   });
 
+  it("diapers and formula show no wipes per change", async () => {
+    show("changed");
+    expect(await screen.findByRole("textbox", { name: "How many diaper changes a day now?" })).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "How many wipes per change?" })).toBeNull();
+  });
+
+  it("diapers: Save posts changesPerDay alone, with no wipesPerChange", async () => {
+    api.checkin.answer.mockResolvedValue(done("changed", { phrase: "About 8 diapers a day from now on." }));
+    show("changed");
+    fireEvent.click(await screen.findByRole("button", { name: "Save" }));
+    expect(await screen.findByRole("heading", { name: "About 8 diapers a day from now on." })).toBeInTheDocument();
+    expect(api.checkin.answer).toHaveBeenCalledWith(null, { answer: "changed", changesPerDay: 8 });
+  });
+
   it("Not sure? Track for 2 days posts { answer: track } and says when the count starts", async () => {
     api.checkin.answer.mockResolvedValue(done("track", { trackingFrom: "2026-12-07" }));
     show("changed");
@@ -145,6 +173,92 @@ describe("Changed (?answer=changed)", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Save" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("changesPerDay must be from 1 to 20");
     expect(screen.getByRole("textbox", { name: "How many diaper changes a day now?" })).toBeInTheDocument();
+  });
+});
+
+describe("wipes alone (fix round 2b)", () => {
+  it("Still right: her wipes a day as the question, one tap posts { answer: still_right }, and her wipes' run-out day", async () => {
+    api.checkin.get.mockResolvedValue(wipesView());
+    api.checkin.answer.mockResolvedValue(done("still_right", { runOutDate: "2026-12-24" }));
+    show("still_right");
+    expect(await screen.findByRole("heading", { name: "Still about 28 wipes a day?" })).toBeInTheDocument();
+    expect(screen.getByText("Kisskids Baby Wipes")).toBeInTheDocument();
+    expect(api.checkin.answer).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Yes, still right" }));
+    expect(await screen.findByRole("heading", { name: "Thanks, your plan stays as it is" })).toBeInTheDocument();
+    expect(api.checkin.answer).toHaveBeenCalledWith(null, { answer: "still_right" });
+    expect(screen.getByText(/last until about/)).toHaveTextContent("Your wipes last until about Thu 24 Dec.");
+  });
+
+  it("Changed: changes a day then wipes per change, each starting on current; Save posts both and shows the result", async () => {
+    api.checkin.get.mockResolvedValue(wipesView());
+    api.checkin.answer.mockResolvedValue(done("changed", { phrase: "About 58 wipes a day from now on.", runOutDate: "2026-12-20" }));
+    show("changed");
+    const changes = await screen.findByRole("textbox", { name: "How many diaper changes a day now?" });
+    const wipes = screen.getByRole("textbox", { name: "How many wipes per change?" });
+    // Changes a day come first, as WhatsApp asks them.
+    expect(changes.compareDocumentPosition(wipes) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(changes).toHaveValue("8");
+    expect(wipes).toHaveValue("3");
+    expect(screen.getByText("A number from 1 to 20.")).toBeInTheDocument();
+    expect(screen.getByText("A number from 1 to 10.")).toBeInTheDocument();
+
+    fireEvent.change(changes, { target: { value: "10" } });
+    fireEvent.change(wipes, { target: { value: "5" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByRole("heading", { name: "About 58 wipes a day from now on." })).toBeInTheDocument();
+    expect(api.checkin.answer).toHaveBeenCalledTimes(1);
+    expect(api.checkin.answer).toHaveBeenCalledWith(null, { answer: "changed", changesPerDay: 10, wipesPerChange: 5 });
+    expect(screen.getByText(/last until about/)).toHaveTextContent("Your wipes last until about Sun 20 Dec.");
+    expect(tabLink()).toHaveAttribute("href", "/subscriptions");
+  });
+
+  it.each([
+    ["wipes per change above 10", "How many wipes per change?", "11", "Enter a number from 1 to 10."],
+    ["wipes per change of 0", "How many wipes per change?", "0", "Enter a number from 1 to 10."],
+    ["changes a day above 20", "How many diaper changes a day now?", "21", "Enter a number from 1 to 20."],
+  ] as const)("Changed: %s is out of range and Save stays off", async (_name, label, value, message) => {
+    api.checkin.get.mockResolvedValue(wipesView());
+    show("changed");
+    const field = await screen.findByRole("textbox", { name: label });
+    fireEvent.change(field, { target: { value } });
+    expect(screen.getByText(message)).toBeInTheDocument();
+    expect(field).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(api.checkin.answer).not.toHaveBeenCalled();
+  });
+
+  it("Changed: the wipes stepper keeps to its range from the view", async () => {
+    api.checkin.get.mockResolvedValue(checkinView({ ...wipesView(), current: { ...wipesView().current, wipesPerChange: 10 } }));
+    show("changed");
+    const wipes = await screen.findByRole("textbox", { name: "How many wipes per change?" });
+    const more = screen.getAllByRole("button", { name: "More" });
+    fireEvent.click(more[1]);
+    expect(wipes).toHaveValue("10");
+    fireEvent.change(wipes, { target: { value: "1" } });
+    fireEvent.click(screen.getAllByRole("button", { name: "Fewer" })[1]);
+    expect(wipes).toHaveValue("1");
+  });
+
+  it("Changed with no wipes figure on file: the field starts empty and Save waits for it", async () => {
+    api.checkin.get.mockResolvedValue(checkinView({ ...wipesView(), current: { ...wipesView().current, wipesPerChange: null } }));
+    show("changed");
+    const wipes = await screen.findByRole("textbox", { name: "How many wipes per change?" });
+    expect(wipes).toHaveValue("");
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    fireEvent.click(screen.getAllByRole("button", { name: "More" })[1]);
+    expect(wipes).toHaveValue("1");
+    expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
+  });
+
+  it("Not sure? Track for 2 days posts { answer: track }", async () => {
+    api.checkin.get.mockResolvedValue(wipesView());
+    api.checkin.answer.mockResolvedValue(done("track", { trackingFrom: "2026-12-07" }));
+    show("changed");
+    fireEvent.click(await screen.findByRole("button", { name: "Not sure? Track for 2 days" }));
+    expect(await screen.findByRole("heading", { name: "Thanks, we'll count for 2 days" })).toBeInTheDocument();
+    expect(api.checkin.answer).toHaveBeenCalledWith(null, { answer: "track" });
   });
 });
 

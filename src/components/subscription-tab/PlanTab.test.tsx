@@ -459,9 +459,11 @@ describe("plan states (spec §5.2 Tab states; contract §6.1)", () => {
     expect(sheet.queryByRole("button", { name: /Usage/ })).toBeNull();
   });
 
-  // Q3 (NH-55 round 1b): a plan with nothing she can count (soap only) is never invited to count.
+  // Every plan item is diapers, wipes or formula (fix round 2b), so the api sends canCount true on a Fixed plan. The
+  // card still honours a false (defensive: it keeps the dates and offers no questions) rather than inviting a count
+  // the api says it can't take.
   it.each([
-    ["canCount false (soap only): no questions offered", false, false],
+    ["canCount false (defensive, the api no longer sends it on a Fixed plan): no questions offered", false, false],
     ["canCount true: the questions are offered", true, true],
     ["canCount absent (an older api): the questions are offered", undefined, true],
   ] as const)("fixed schedule, %s", async (_name, canCount, offered) => {
